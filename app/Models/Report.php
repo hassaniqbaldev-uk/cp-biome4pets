@@ -35,6 +35,15 @@ class Report extends Model
         // Free-text owner health update captured on a retest (symptoms/improvements/
         // changes since the first test). CAPTURE-ONLY: never fed to any AI prompt.
         'retest_owner_health_update',
+        // Optional MANUAL overrides for the three retest overview figures, per side
+        // (original/previous + current/this-retest). Filled → used everywhere the figure
+        // is consumed on a retest (overlaid at read time); blank → computed from the CSV.
+        'retest_orig_diversity',
+        'retest_orig_species',
+        'retest_orig_dysbiosis',
+        'retest_curr_diversity',
+        'retest_curr_species',
+        'retest_curr_dysbiosis',
         'ai_summary',
         'ai_bacteroidetes_interpretation',
         'ai_firmicutes_interpretation',
@@ -99,6 +108,13 @@ class Report extends Model
         'retest_key_changes' => 'array',
         // AI-written retest summary (conclusion + Aneta's five parts).
         'retest_summary' => 'array',
+        // Manual retest overview overrides: diversity/dysbiosis to 3 dp, species as int.
+        'retest_orig_diversity' => 'decimal:3',
+        'retest_orig_species' => 'integer',
+        'retest_orig_dysbiosis' => 'decimal:3',
+        'retest_curr_diversity' => 'decimal:3',
+        'retest_curr_species' => 'integer',
+        'retest_curr_dysbiosis' => 'decimal:3',
         'subscription_snapshot' => 'array',
         'hide_subscribe' => 'boolean',
         'hide_commerce' => 'boolean',
@@ -617,6 +633,68 @@ class Report extends Model
     }
 
     /**
+     * The retest overview the report ACTUALLY shows: the frozen comparison's overview
+     * ({original, retest} each with diversity / species_richness /
+     * firmicutes_bacteroidetes_ratio) with any filled MANUAL override overlaid on its
+     * side+figure. Read-time, so a manual edit shows the moment it's saved — the frozen
+     * snapshot itself is never touched and RetestComparison::build() stays pure.
+     *
+     * Mapping: retest_orig_* → overview.original, retest_curr_* → overview.retest;
+     * diversity → 'diversity', species → 'species_richness', dysbiosis → the F:B ratio key.
+     * A blank/null column leaves the computed value as-is. The overlay only applies on a
+     * retest, so non-retest reports (no comparison) are untouched. A manual diversity value
+     * wins over BOTH the species-only and the legacy figure, because it overwrites the
+     * already-resolved overview value here (above/after the legacy branch in build()).
+     *
+     * @return array{original: array<string, mixed>, retest: array<string, mixed>}
+     */
+    public function retestOverviewEffective(): array
+    {
+        $comparison = is_array($this->retest_comparison) ? $this->retest_comparison : [];
+        $overview = is_array($comparison['overview'] ?? null) ? $comparison['overview'] : [];
+        $original = is_array($overview['original'] ?? null) ? $overview['original'] : [];
+        $retest = is_array($overview['retest'] ?? null) ? $overview['retest'] : [];
+
+        if (! $this->isRetest()) {
+            return ['original' => $original, 'retest' => $retest];
+        }
+
+        $original = $this->overlayRetestOverview($original, [
+            'diversity' => $this->retest_orig_diversity,
+            'species_richness' => $this->retest_orig_species,
+            'firmicutes_bacteroidetes_ratio' => $this->retest_orig_dysbiosis,
+        ]);
+        $retest = $this->overlayRetestOverview($retest, [
+            'diversity' => $this->retest_curr_diversity,
+            'species_richness' => $this->retest_curr_species,
+            'firmicutes_bacteroidetes_ratio' => $this->retest_curr_dysbiosis,
+        ]);
+
+        return ['original' => $original, 'retest' => $retest];
+    }
+
+    /**
+     * Overlay the filled manual figures onto one overview side. A null/blank manual value
+     * leaves the computed figure untouched. Diversity and the F:B ratio are floats;
+     * species_richness is an integer (the view int-casts it either way).
+     *
+     * @param  array<string, mixed>  $side
+     * @param  array<string, mixed>  $manual
+     * @return array<string, mixed>
+     */
+    private function overlayRetestOverview(array $side, array $manual): array
+    {
+        foreach ($manual as $key => $value) {
+            if ($value === null || $value === '') {
+                continue;
+            }
+            $side[$key] = $key === 'species_richness' ? (int) $value : (float) $value;
+        }
+
+        return $side;
+    }
+
+    /**
      * Raw lab fields a report transparently reads from its Test. The report's own
      * columns were dropped in Phase 3d, so parent::getAttribute() always returns
      * null for these and every read resolves to the linked Test — no caller
@@ -643,6 +721,24 @@ class Report extends Model
         $value = parent::getAttribute($key);
 
         if ($value === null && in_array($key, self::TEST_PROXY_FIELDS, true)) {
+            // Seam B — a retest's manually-entered CURRENT figure overrides the computed
+            // scalar wherever it's consumed (the always-on Microbiome Overview). Placed
+            // ABOVE the legacy branch so a typed diversity wins over species-only AND the
+            // legacy all-rows figure. Only on a retest, and only when the field is filled,
+            // so the null fallback leaves first tests byte-for-byte unchanged. The manual
+            // columns aren't proxy fields, so reading them here can't recurse.
+            if ($this->isRetest()) {
+                $manual = match ($key) {
+                    'diversity_score' => $this->retest_curr_diversity,
+                    'species_richness' => $this->retest_curr_species,
+                    'dysbiosis_score' => $this->retest_curr_dysbiosis,
+                    default => null,
+                };
+                if ($manual !== null && $manual !== '') {
+                    return $key === 'species_richness' ? (int) $manual : (float) $manual;
+                }
+            }
+
             // Legacy diversity method (opt-in per report): return the all-rows Shannon
             // the parser stashed on the test's csv_data, matching Carol's manual reports.
             // Falls back to the species-only figure when absent (e.g. older tests), so a

@@ -533,6 +533,52 @@ class ReportResource extends Resource
                                 ->visible(fn (Forms\Get $get): bool => filled($get('retest_of_report_id')))
                                 ->columnSpanFull(),
 
+                            // Optional MANUAL overrides for the three retest overview figures,
+                            // per side. Retest-only (same visibility pattern as the owner health
+                            // update): hidden on a first test and never dehydrated there, so a
+                            // normal report stores null and is unchanged. A filled value is used
+                            // everywhere that figure is consumed on the retest, applied at read
+                            // time (Report::retestOverviewEffective + the getAttribute proxy).
+                            Forms\Components\Placeholder::make('retest_manual_overview_note')
+                                ->hiddenLabel()
+                                ->content('Manual overview figures (optional). These update the figures on the report straight away. Re-generate the AI summary if you want the written summary to match.')
+                                ->visible(fn (Forms\Get $get): bool => filled($get('retest_of_report_id')))
+                                ->columnSpanFull(),
+
+                            Forms\Components\Fieldset::make('Original (previous test)')
+                                ->visible(fn (Forms\Get $get): bool => filled($get('retest_of_report_id')))
+                                ->schema([
+                                    Forms\Components\TextInput::make('retest_orig_diversity')
+                                        ->label('Diversity (Shannon)')
+                                        ->helperText('Leave blank to calculate automatically.')
+                                        ->numeric()->step(0.001)->minValue(0),
+                                    Forms\Components\TextInput::make('retest_orig_species')
+                                        ->label('Species detected')
+                                        ->helperText('Leave blank to calculate automatically.')
+                                        ->integer()->minValue(0),
+                                    Forms\Components\TextInput::make('retest_orig_dysbiosis')
+                                        ->label('Dysbiosis (F:B ratio)')
+                                        ->helperText('Leave blank to calculate automatically.')
+                                        ->numeric()->step(0.001)->minValue(0),
+                                ]),
+
+                            Forms\Components\Fieldset::make('Current (this retest)')
+                                ->visible(fn (Forms\Get $get): bool => filled($get('retest_of_report_id')))
+                                ->schema([
+                                    Forms\Components\TextInput::make('retest_curr_diversity')
+                                        ->label('Diversity (Shannon)')
+                                        ->helperText('Leave blank to calculate automatically.')
+                                        ->numeric()->step(0.001)->minValue(0),
+                                    Forms\Components\TextInput::make('retest_curr_species')
+                                        ->label('Species detected')
+                                        ->helperText('Leave blank to calculate automatically.')
+                                        ->integer()->minValue(0),
+                                    Forms\Components\TextInput::make('retest_curr_dysbiosis')
+                                        ->label('Dysbiosis (F:B ratio)')
+                                        ->helperText('Leave blank to calculate automatically.')
+                                        ->numeric()->step(0.001)->minValue(0),
+                                ]),
+
                             Forms\Components\TextInput::make('sample_id')
                                 ->label('Sample / Order ID')
                                 ->required()

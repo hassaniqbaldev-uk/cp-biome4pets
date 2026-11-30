@@ -98,8 +98,10 @@ class RetestSummaryFacts
         $comparison = is_array($report->retest_comparison) ? $report->retest_comparison : [];
         $sections = [];
 
-        // Overview: diversity / species richness / F:B ratio, original -> retest.
-        $overview = $comparison['overview'] ?? [];
+        // Overview: diversity / species richness / F:B ratio, original -> retest. Read the
+        // EFFECTIVE overview so any manual override is reflected in the generated summary
+        // (Report::retestOverviewEffective overlays the manual figures at read time).
+        $overview = $report->retestOverviewEffective();
         $o = $overview['original'] ?? [];
         $r = $overview['retest'] ?? [];
         if ($o !== [] || $r !== []) {

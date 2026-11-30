@@ -399,8 +399,12 @@
 @endphp
 @if($retestData)
 @php
-    $rtOrig = $retestData['overview']['original'] ?? [];
-    $rtRe   = $retestData['overview']['retest'] ?? [];
+    // Effective overview = the frozen figures with any MANUAL override overlaid
+    // (Report::retestOverviewEffective). Blank overrides leave the computed values; bands
+    // below still derive from the numbers shown, so a typed number and its band agree.
+    $rtOverview = $report->retestOverviewEffective();
+    $rtOrig = $rtOverview['original'] ?? [];
+    $rtRe   = $rtOverview['retest'] ?? [];
 
     // Band words via the SAME ReportContent helpers the web section uses (no new
     // thresholds); $toneHex (tone → hex) is already defined in the header @php.

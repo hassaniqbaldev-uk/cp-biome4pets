@@ -219,8 +219,12 @@
             // Same semantic-tone → palette map the Microbiome Overview uses.
             $rtToneText = ['bad' => 'text-red-600', 'warn' => 'text-amber-600', 'good' => 'text-green-600'];
 
-            $rtOrig = $retestData['overview']['original'] ?? [];
-            $rtRe   = $retestData['overview']['retest'] ?? [];
+            // Effective overview = the frozen figures with any MANUAL override overlaid
+            // (Report::retestOverviewEffective). A blank override leaves the computed value;
+            // bands below still derive from whatever number is shown, so they can't disagree.
+            $rtOverview = $report->retestOverviewEffective();
+            $rtOrig = $rtOverview['original'] ?? [];
+            $rtRe   = $rtOverview['retest'] ?? [];
 
             // Band words come from the portal's EXISTING helpers (no new thresholds):
             // diversity + richness as a normal report does; dysbiosis via its band too.
