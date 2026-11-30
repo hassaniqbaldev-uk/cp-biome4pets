@@ -224,10 +224,15 @@ class BoneBrothBlockTest extends TestCase
 
         $this->assertStringContainsString(self::WORDING_SNIPPET, $html);
         $this->assertStringContainsString('We recommend chicken for Teddy.', $html);
-        // No switcher, no buy button, no outbound link on the PDF.
+        // No switcher and no "Shop Now" buy button on the PDF.
         $this->assertStringNotContainsString('Shop Now', $html);
         $this->assertStringNotContainsString('data-bb-selected', $html);
-        $this->assertStringNotContainsString(self::CHICKEN_URL, $html);
+        // The product IS listed in the plain-text PDF convention: name, price and the
+        // shop URL as text (not a clickable button / no new-tab link).
+        $this->assertStringContainsString('Chicken Bone Broth', $html);
+        $this->assertStringContainsString('39.99', $html);
+        $this->assertStringContainsString(self::CHICKEN_URL, $html);
+        $this->assertStringNotContainsString('target="_blank"', $html);
     }
 
     // ── First test AND retest both follow the rules ─────────────────────────

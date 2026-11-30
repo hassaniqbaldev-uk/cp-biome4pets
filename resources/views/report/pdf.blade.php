@@ -1139,14 +1139,29 @@
 
         {{-- Bone broth (Boil & Broth) — PDF static version. Same visibility gate as the
              web block (App\Support\BoneBroth::forReport): dysbiosis Low, no bone broth in
-             plan, relevant flavour URL set. NO switcher and NO buy button on the PDF —
-             just the fixed wording and the recommendation line (flavour as plain text). --}}
+             plan, relevant flavour URL set. NO switcher and NO buy button on the PDF.
+             Below the wording + recommendation, each available flavour's product is listed
+             in the same plain-text convention as the other PDF product cards (name, price,
+             short description, shop URL as text) — deliberately NOT an image card, so bone
+             broth stays consistent with the image-less PDF plan products and adds no
+             pagination risk. --}}
         @php $bb = \App\Support\BoneBroth::forReport($report); @endphp
         @if($bb)
         <div style="background-color: #F3F8FC; border: 1px solid #D9E6F2; border-left: 4px solid #4654A4; padding: 14px 16px; margin-top: 16px; page-break-inside: avoid;">
             <div style="font-size: 13px; font-weight: bold; color: #301C47; margin-bottom: 6px;">Bone broth from Boil &amp; Broth</div>
             <div style="font-size: 11px; color: #55505A; line-height: 1.6; margin-bottom: 8px;">{{ $bb['wording'] }}</div>
             <div style="font-size: 11px; color: #301C47; font-weight: bold; line-height: 1.6;">{{ $bb['recommendation'] }}</div>
+            @foreach(['chicken', 'beef'] as $f)
+                @if($bb[$f])
+                    <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #D9E6F2; page-break-inside: avoid;">
+                        <div style="font-size: 12px; font-weight: bold; color: #301C47; margin-bottom: 3px;">{{ $bb[$f]['name'] }}@if($bb[$f]['price'])<span style="font-weight: normal; color: #55505A;"> &mdash; &pound;{{ $bb[$f]['price'] }}</span>@endif</div>
+                        @if($bb[$f]['description'])
+                            <div style="font-size: 11px; color: #55505A; line-height: 1.6; margin-bottom: 4px;">{{ $bb[$f]['description'] }}</div>
+                        @endif
+                        <div style="font-size: 10px; color: #4654A4; word-break: break-all;">{{ $bb[$f]['url'] }}</div>
+                    </div>
+                @endif
+            @endforeach
         </div>
         @endif
 

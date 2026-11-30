@@ -1445,16 +1445,40 @@
                          product. The switcher shows only the selected flavour's panel (both
                          shown for "either" / no-JS). The button links to that product's own
                          Shopify url, new tab, matching the existing "Shop Now" teal CTA. --}}
+                    {{-- Each flavour renders as the same horizontal product card used by the
+                         plan steps above (image left at 140px, details right): same flex row,
+                         radius, border, shadow and thumb fallback. The .bb-panel wrapper and
+                         data-flavour hook are unchanged so the switcher JS still toggles which
+                         card shows. Only the fields bone broth actually has are shown (name,
+                         price, short description, Shop Now) — no Dose/Duration/Quantity. --}}
                     @foreach(['chicken', 'beef'] as $f)
                         @if($bb[$f])
-                            <div class="bb-panel" data-flavour="{{ $f }}" style="margin-bottom:6px;">
-                                @if($bb[$f]['image'])
-                                    <img src="{{ $bb[$f]['image'] }}" alt="Boil &amp; Broth {{ ucfirst($f) }} bone broth" style="max-width:160px; height:auto; border-radius:10px; border:1px solid #E3F0FF; display:block; margin-bottom:12px;">
-                                @endif
-                                @if($bb[$f]['price'])
-                                    <p class="text-navy" style="font-weight:800; font-size:20px; margin:0 0 12px;">&pound;{{ $bb[$f]['price'] }}</p>
-                                @endif
-                                <a class="bb-buy bg-teal hover:bg-teal/90 text-white" href="{{ $bb[$f]['url'] }}" target="_blank" rel="noopener noreferrer" style="display:inline-block; text-align:center; font-weight:600; font-size:14px; text-decoration:none; padding:11px 24px; border-radius:8px;">Shop Now</a>
+                            <div class="bb-panel" data-flavour="{{ $f }}" style="margin-bottom:12px;">
+                                <div class="lift plan-product" style="display:flex; flex-wrap:wrap; gap:20px; padding:20px; border:1px solid #e3e9ef; border-radius:14px; background:#fff; box-shadow:0 1px 2px rgba(48,28,71,.06),0 8px 24px rgba(48,28,71,.06);">
+                                    @if($bb[$f]['image'])
+                                        <div class="plan-product__thumb" style="flex:0 0 140px; width:140px; height:140px; border-radius:10px; border:1px solid #e3e9ef; overflow:hidden; background:#f0f4f8;">
+                                            <img src="{{ $bb[$f]['image'] }}" alt="Boil &amp; Broth {{ ucfirst($f) }} bone broth" style="width:100%; height:100%; object-fit:cover; display:block;">
+                                        </div>
+                                    @else
+                                        <div class="plan-product__thumb" style="flex:0 0 140px; width:140px; height:140px; border-radius:10px; background:#E3F0FF; display:flex; align-items:center; justify-content:center;">
+                                            <div class="bg-navy" style="width:56px; height:56px; border-radius:9999px; display:flex; align-items:center; justify-content:center;">
+                                                <span class="text-white" style="font-size:24px; font-weight:700;">{{ strtoupper(substr($bb[$f]['name'] ?: '?', 0, 1)) }}</span>
+                                            </div>
+                                        </div>
+                                    @endif
+                                    <div style="flex:1; min-width:0;">
+                                        <h4 class="text-navy" style="font-weight:600; font-size:18px; margin:0;">{{ $bb[$f]['name'] }}</h4>
+                                        @if($bb[$f]['price'])
+                                            <div style="font-size:14px; color:#55505A; margin:2px 0 12px; font-weight:500;"><b style="color:#55505A;">&pound;{{ $bb[$f]['price'] }}</b></div>
+                                        @endif
+                                        @if($bb[$f]['description'])
+                                            <p class="text-sm" style="margin:5px 0 0;">{{ $bb[$f]['description'] }}</p>
+                                        @endif
+                                        <div style="margin-top:16px;">
+                                            <a class="bb-buy bg-teal hover:bg-teal/90 text-white" href="{{ $bb[$f]['url'] }}" target="_blank" rel="noopener noreferrer" style="display:inline-block; text-align:center; font-weight:600; font-size:14px; text-decoration:none; padding:11px 24px; border-radius:8px;">Shop Now</a>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                         @endif
                     @endforeach

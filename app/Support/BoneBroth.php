@@ -100,9 +100,11 @@ class BoneBroth
     /**
      * The display payload for one flavour's catalog product, or null when the product
      * is missing OR has no url (a buyable product only). Price is the product's own
-     * price formatted to 2dp, or null when unpriced.
+     * price formatted to 2dp, or null when unpriced. Name and description are the
+     * product's own display fields (description null when blank) — presentation only,
+     * so the templates can render a product card without re-querying the catalogue.
      *
-     * @return array{url: string, price: ?string, image: ?string}|null
+     * @return array{url: string, price: ?string, image: ?string, name: string, description: ?string}|null
      */
     private static function flavourData(string $flavour): ?array
     {
@@ -116,6 +118,8 @@ class BoneBroth
             'url' => $url,
             'price' => $product->price !== null ? number_format((float) $product->price, 2) : null,
             'image' => filled($product->image_path) ? (string) $product->image_path : null,
+            'name' => (string) $product->name,
+            'description' => filled($product->description) ? (string) $product->description : null,
         ];
     }
 
@@ -124,8 +128,9 @@ class BoneBroth
      *
      * @return array{
      *   flavour: string, selected: ?string, pet_name: string, recommendation: string,
-     *   wording: string, chicken: array{url:string,price:?string,image:?string}|null,
-     *   beef: array{url:string,price:?string,image:?string}|null
+     *   wording: string,
+     *   chicken: array{url:string,price:?string,image:?string,name:string,description:?string}|null,
+     *   beef: array{url:string,price:?string,image:?string,name:string,description:?string}|null
      * }|null
      */
     public static function forReport(Report $report): ?array
