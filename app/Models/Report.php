@@ -614,6 +614,27 @@ class Report extends Model
     }
 
     /**
+     * The deterministic "what we recommend next" plan sentence for a retest, composed
+     * from the LIVE plan at render time — so it is always correct for both a rule-driven
+     * plan override and a manual plan change, with no regeneration. It is rendered in the
+     * views directly ABOVE the AI's plan-agnostic "recommend" prose and is NEVER stored
+     * into retest_summary.recommend (so re-render can't duplicate it). Returns '' for a
+     * non-retest or when no plan is attached, so the views omit it gracefully.
+     */
+    public function retestRecommendedPlanSentence(): string
+    {
+        if (! $this->isRetest()) {
+            return '';
+        }
+
+        $planName = trim((string) ($this->plan?->name ?? ''));
+
+        return $planName === ''
+            ? ''
+            : "Based on this retest, we recommend the {$planName} plan.";
+    }
+
+    /**
      * The "Key Changes" list for the views: the team's edited copy when present,
      * otherwise the deterministic default derived from the frozen comparison, so a
      * retest renders Key Changes even before anyone edits it (step 7c). Null for a

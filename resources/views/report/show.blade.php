@@ -302,9 +302,13 @@
                 ['label' => 'What has improved', 'text' => trim((string) ($retestSummary['improved'] ?? ''))],
                 ['label' => 'What still needs attention', 'text' => trim((string) ($retestSummary['attention'] ?? ''))],
                 ['label' => 'What this means', 'text' => trim((string) ($retestSummary['meaning'] ?? ''))],
-                ['label' => 'What we recommend next', 'text' => trim((string) ($retestSummary['recommend'] ?? ''))],
             ];
-            $rtHasSummaryParts = collect($rtSummaryParts)->contains(fn ($p) => $p['text'] !== '');
+            // "What we recommend next" is rendered specially: a DETERMINISTIC plan sentence
+            // (composed live from the plan, never stored) above the AI's plan-agnostic prose.
+            $rtRecommendSentence = $report->retestRecommendedPlanSentence();
+            $rtRecommendProse = trim((string) ($retestSummary['recommend'] ?? ''));
+            $rtHasRecommend = ($rtRecommendSentence !== '' || $rtRecommendProse !== '');
+            $rtHasSummaryParts = $rtHasRecommend || collect($rtSummaryParts)->contains(fn ($p) => $p['text'] !== '');
         @endphp
         <section data-reveal class="report-card">
             <div class="report-head">
@@ -474,6 +478,19 @@
                             </div>
                             @endif
                         @endforeach
+                        {{-- What we recommend next: deterministic plan sentence (live, never
+                             stored) above the AI's plan-agnostic prose. --}}
+                        @if($rtHasRecommend)
+                        <div>
+                            <h4 class="font-bold text-navy text-sm" style="margin:0 0 2px;">What we recommend next</h4>
+                            @if($rtRecommendSentence !== '')
+                                <p class="text-gray-700 leading-relaxed" style="margin:0; font-weight:600;">{{ $rtRecommendSentence }}</p>
+                            @endif
+                            @if($rtRecommendProse !== '')
+                                <p class="text-gray-700 leading-relaxed" style="margin:{{ $rtRecommendSentence !== '' ? '4px 0 0' : '0' }};">{{ $rtRecommendProse }}</p>
+                            @endif
+                        </div>
+                        @endif
                     </div>
                 </div>
                 @endif

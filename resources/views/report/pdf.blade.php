@@ -479,9 +479,13 @@
         ['label' => 'What has improved', 'text' => trim((string) ($retestSummary['improved'] ?? ''))],
         ['label' => 'What still needs attention', 'text' => trim((string) ($retestSummary['attention'] ?? ''))],
         ['label' => 'What this means', 'text' => trim((string) ($retestSummary['meaning'] ?? ''))],
-        ['label' => 'What we recommend next', 'text' => trim((string) ($retestSummary['recommend'] ?? ''))],
     ];
-    $rtHasSummaryParts = collect($rtSummaryParts)->contains(fn ($p) => $p['text'] !== '');
+    // "What we recommend next": DETERMINISTIC plan sentence (live, never stored) above the
+    // AI's plan-agnostic prose.
+    $rtRecommendSentence = $report->retestRecommendedPlanSentence();
+    $rtRecommendProse = trim((string) ($retestSummary['recommend'] ?? ''));
+    $rtHasRecommend = ($rtRecommendSentence !== '' || $rtRecommendProse !== '');
+    $rtHasSummaryParts = $rtHasRecommend || collect($rtSummaryParts)->contains(fn ($p) => $p['text'] !== '');
 @endphp
 <div style="page-break-before: always;"></div>
 {{-- This section is intentionally TALLER than one page (overview, key changes, major
@@ -650,6 +654,19 @@
             </div>
             @endif
         @endforeach
+        {{-- What we recommend next: deterministic plan sentence (live, never stored) above
+             the AI's plan-agnostic prose. --}}
+        @if($rtHasRecommend)
+        <div style="margin: 0 0 10px;">
+            <div style="font-size: 11px; font-weight: bold; color: #301C47; margin: 0 0 2px;">What we recommend next</div>
+            @if($rtRecommendSentence !== '')
+                <p style="font-size: 12px; color: #55505A; line-height: 1.6; margin: 0; font-weight: bold;">{{ $rtRecommendSentence }}</p>
+            @endif
+            @if($rtRecommendProse !== '')
+                <p style="font-size: 12px; color: #55505A; line-height: 1.6; margin: {{ $rtRecommendSentence !== '' ? '4px 0 0' : '0' }};">{{ $rtRecommendProse }}</p>
+            @endif
+        </div>
+        @endif
         @endif
     </div>
 </div>

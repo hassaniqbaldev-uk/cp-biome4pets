@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AiUsageEvent;
 use App\Models\Report;
 use App\Models\Setting;
+use App\Support\AiText;
 use App\Support\ReportGeneration;
 use App\Support\RetestSummaryFacts;
 use Illuminate\Support\Facades\Log;
@@ -326,7 +327,9 @@ PROMPT;
                 return $emptyResponse;
             }
 
-            return [
+            // Normalise em/en dashes on every client-facing string at store time
+            // (array-safe: recommended_actions may arrive as an array).
+            return AiText::plainDashes([
                 'summary' => $parsed['summary'] ?? '',
                 'goal' => $parsed['goal'] ?? '',
                 'bacteroidetes_interpretation' => $parsed['bacteroidetes_interpretation'] ?? '',
@@ -337,7 +340,7 @@ PROMPT;
                 'vet_summary' => $parsed['vet_summary'] ?? '',
                 'recommended_actions' => $parsed['recommended_actions'] ?? '',
                 // score_* are computed deterministically downstream — not parsed here.
-            ];
+            ]);
         } catch (\Throwable $e) {
             Log::error('OpenAI API error: '.$e->getMessage());
             $this->lastErrorCode = 'api_failed';
@@ -761,7 +764,7 @@ PROMPT;
      * Retest summary — STRICT JSON contract (mirrors the diet system prompt). Six keys,
      * each a short plain-language paragraph; prose only, grounded in the facts provided.
      */
-    public const RETEST_SUMMARY_SYSTEM_PROMPT = 'You are a veterinary microbiome expert writing a follow-up (retest) summary for a pet owner. Return STRICT JSON only: a single object with EXACTLY these six keys — "conclusion", "started", "improved", "attention", "meaning", "recommend". Each value is a STRING of warm, client-friendly PLAIN TEXT (no HTML, no markdown, no code fences): one short paragraph. Write PROSE ONLY from the facts given. You must NOT decide or change any number, band, status or plan — those are already fixed in the facts. Do not name any organism that is not in the allow-list. Include no keys other than the six listed. Return ONLY the JSON object.';
+    public const RETEST_SUMMARY_SYSTEM_PROMPT = 'You are a veterinary microbiome expert writing a follow-up (retest) summary for a pet owner. Return STRICT JSON only: a single object with EXACTLY these six keys — "conclusion", "started", "improved", "attention", "meaning", "recommend". Each value is a STRING of warm, client-friendly PLAIN TEXT (no HTML, no markdown, no code fences): one short paragraph. Write PROSE ONLY from the facts given. You must NOT decide or change any number, band, status or plan — those are already fixed in the facts — and you must NOT name a plan. Do not name any organism that is not in the allow-list. Include no keys other than the six listed. Return ONLY the JSON object.';
 
     /**
      * Retest summary — the default instruction body (hardcoded for now; structured like
@@ -775,7 +778,7 @@ Write a warm, plain-language follow-up summary comparing this dog's original mic
 - "improved": what has clearly improved since the original (name the measures/organisms from the facts that moved in a good direction).
 - "attention": what still needs attention or has moved the wrong way (the remaining concerns from the facts).
 - "meaning": what these changes mean in everyday terms for the dog's gut health — reassuring and practical, no diagnosis.
-- "recommend": what to do next, consistent with the suggested plan in the facts; if the plan repeats a stage already completed, say it may be worth discussing with the team.
+- "recommend": general, supportive next-steps prose only — encouragement to keep following the programme and to stay in touch with the team. Do NOT name or characterise any specific plan or plan type (no "reset", "recover", "maintenance", "protect", etc.) and do NOT reference a plan by name; the specific recommended plan is added separately and is not your job here.
 Do not state any score, band, status or percentage that is not in the facts, and do not invent figures or organisms.
 PROMPT;
 
@@ -912,7 +915,13 @@ PROMPT;
                 $flavour = self::NEUTRAL_FLAVOUR;
             }
 
-            return ['include' => trim($include), 'avoid' => trim($avoid), 'bone_broth_flavour' => $flavour];
+            // Normalise em/en dashes on the client-facing copy at store time (array-safe);
+            // bone_broth_flavour is an enum string and must stay untouched.
+            return [
+                'include' => AiText::plainDashes(is_string($include) ? trim($include) : $include),
+                'avoid' => AiText::plainDashes(is_string($avoid) ? trim($avoid) : $avoid),
+                'bone_broth_flavour' => $flavour,
+            ];
         } catch (\Throwable $e) {
             Log::error('Diet guidance generation error: '.$e->getMessage());
             $this->lastErrorCode = 'api_failed';
@@ -1333,7 +1342,8 @@ PROMPT;
                     Log::warning("Retest summary generation: \"{$key}\" was not a string; coerced to empty.");
                     $value = '';
                 }
-                $out[$key] = trim($value);
+                // Normalise em/en dashes at store time (values are strings here).
+                $out[$key] = AiText::plainDashes(trim($value));
             }
 
             return $out;

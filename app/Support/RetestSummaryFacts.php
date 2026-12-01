@@ -156,19 +156,11 @@ class RetestSummaryFacts
             $sections[] = "KEY CHANGES (labels are already decided):\n".implode("\n", $kcLines);
         }
 
-        // Suggested plan + how it changed from the original (reuses the existing accessors).
-        $planLines = [];
-        $planName = $report->plan?->name;
-        if (filled($planName)) {
-            $planLines[] = '- Suggested plan: '.$planName;
-        }
-        $planChange = $report->planChangeLine();
-        if (filled($planChange)) {
-            $planLines[] = '- '.$planChange;
-        }
-        if ($planLines !== []) {
-            $sections[] = "SUGGESTED PLAN:\n".implode("\n", $planLines);
-        }
+        // NB: the plan is deliberately NOT in the facts. The retest summary's "recommend"
+        // field is plan-agnostic prose (it must not name a plan), and the specific
+        // recommended plan is rendered deterministically from the live plan at display
+        // time (Report::retestRecommendedPlanSentence). Feeding a plan name here would
+        // risk the AI echoing a plan that a later rule override or manual edit changes.
 
         // Owner-reported health notes (context only — same source other prompts use).
         $notes = trim((string) ($report->pet?->healthNotesForContext($report->report_date) ?? ''));
