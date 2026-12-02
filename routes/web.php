@@ -21,6 +21,12 @@ Route::get('/report/{token}/pdf', [ReportController::class, 'downloadPdf'])
 Route::get('/report/{token}/subscribe', [ReportController::class, 'subscribe'])
     ->middleware('throttle:report')->name('report.subscribe');
 
+// Customer-facing "request this upgrade" action for a subscriber on a retest whose
+// recommended plan has changed. POST in the web group (CSRF via the @csrf form field),
+// publish-gated like show(), and idempotent (a second click records nothing extra).
+Route::post('/report/{token}/request-upgrade', [ReportController::class, 'requestUpgrade'])
+    ->middleware('throttle:report')->name('report.request-upgrade');
+
 // Authenticated download of a Test's private lab CSV (admins only; never public).
 // Auth is enforced in the controller (any logged-in admin) — the route inherits
 // the web group (session), so a logged-in Filament admin is recognised.

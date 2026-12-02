@@ -8,8 +8,10 @@ use App\Models\Plan;
 use App\Models\Report;
 use App\Models\ReportStep;
 use App\Models\Test;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
@@ -118,9 +120,13 @@ class BiomeBalanceFlagTest extends TestCase
 
     public function test_backfill_untangles_biome_balance_from_hide_commerce(): void
     {
-        // Roll back ONLY this migration so we can seed the pre-migration state, then re-apply
-        // it and assert the backfill (steps 7a + 7b). It is the most recent migration.
-        Artisan::call('migrate:rollback', ['--step' => 1]);
+        // Undo ONLY the biome_balance migration so we can seed the pre-migration state,
+        // then re-apply it and assert the backfill (steps 7a + 7b). Done surgically
+        // (drop the column + forget its migrations-table row) rather than
+        // migrate:rollback --step N, so it is independent of how many LATER migrations
+        // exist — the next migrate re-runs just this one (and its backfill).
+        Schema::table('pets', fn (Blueprint $table) => $table->dropColumn('biome_balance'));
+        DB::table('migrations')->where('migration', '2026_12_02_000000_add_biome_balance_to_pets_table')->delete();
 
         $client = Client::create(['name' => 'Owner', 'email' => 'o'.uniqid().'@e.com']);
 

@@ -973,9 +973,11 @@
     $savingClause = (filled($subSaving) && filled($subFullPrice))
         ? ' — ' . $subSaving . ' the usual ' . $subFullPrice
         : (filled($subSaving) ? ' — ' . $subSaving : '');
-    // No-commerce (hide_commerce) reports show the plan intro WITHOUT the subscription
-    // clause and without the "view plan online / subscription" CTA below.
-    $subClause = ($subAvailable && filled($subPrice) && ! $report->hide_commerce)
+    // No-commerce (hide_commerce) reports — AND existing subscribers on a retest —
+    // show the plan intro WITHOUT the subscription clause and without the "view plan
+    // online / subscription" CTA below. A subscriber-upgrade case gets the static
+    // upgrade line instead (rendered after the intro).
+    $subClause = ($subAvailable && filled($subPrice) && ! $report->hide_commerce && ! $report->subscriberRetest())
         ? ' and available as a subscription from ' . $subPrice . $savingClause
         : '';
 @endphp
@@ -985,7 +987,9 @@
     <div class="section-body">
         {{-- Retest plan-change line: one factual comparison of the original report's plan
              to this retest's. Null (omitted) for a non-retest or unresolvable plan. --}}
-        @php $planChangeLine = $report->planChangeLine(); @endphp
+        {{-- Suppressed for a subscriber retest: it would name the customer's previous
+             plan, which we never do for an existing subscriber. --}}
+        @php $planChangeLine = $report->subscriberRetest() ? null : $report->planChangeLine(); @endphp
         @if(filled($planChangeLine))
         <p style="font-weight: bold; color: #301C47; margin: 0 0 14px;">{{ $planChangeLine }}</p>
         @endif
@@ -1012,6 +1016,13 @@
 
         <p style="margin-bottom: 16px;">Based on {{ $petName }}'s microbiome results we've built a personalised protocol, <b style="color: #301C47;">{{ $planName }}</b>{{ $phaseClause }}, with products and dosing matched to {{ $petName }}'s results{{ $subClause }}.</p>
 
+        {{-- Subscriber-upgrade case: a static line (no button, no price) in place of the
+             subscription clause/CTA. Shown only when the retest recommends a different
+             plan for a subscriber who is not a Biome Balance pet. --}}
+        @if($report->isSubscriberUpgrade())
+        <p style="margin-bottom: 16px; color: #301C47;"><b>A better plan is recommended for {{ $petName }}.</b> We'll be in touch about upgrading.</p>
+        @endif
+
         {{-- The nutritionist recommendation sits BETWEEN the plan intro and the "view plan
              online" CTA — mirroring the web, where it now sits after the "Where to focus
              first" intro and before the first step box. The PDF has no per-phase cards
@@ -1022,8 +1033,9 @@
         @endif
 
         {{-- Compact "view plan online" block; kept together on one page. Omitted on
-             no-commerce (hide_commerce) reports — it's the subscription CTA. --}}
-        @if(! $report->hide_commerce)
+             no-commerce (hide_commerce) reports and for an existing subscriber on a
+             retest — it's the subscription CTA. --}}
+        @if(! $report->hide_commerce && ! $report->subscriberRetest())
         <div style="page-break-inside: avoid; margin-top: 18px;">
             <table style="width: 100%; border-collapse: collapse;" cellspacing="0" cellpadding="0">
                 <tr>

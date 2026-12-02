@@ -1863,6 +1863,16 @@ class ReportResource extends Resource
                     ->color('warning')
                     ->icon('heroicon-m-flag')
                     ->formatStateUsing(fn (bool $state): ?string => $state ? 'Needs review' : null),
+                // Pending subscription upgrade: an amber badge only while requested and
+                // NOT yet actioned (mirrors the needs_review badge — blank otherwise).
+                Tables\Columns\TextColumn::make('upgrade_requested_at')
+                    ->label('Upgrade')
+                    ->badge()
+                    ->color('warning')
+                    ->icon('heroicon-m-arrow-up-circle')
+                    ->state(fn (Report $record): ?string => ($record->upgrade_requested_at && ! $record->upgrade_actioned_at)
+                        ? 'Upgrade requested'
+                        : null),
                 Tables\Columns\TextColumn::make('created_at')
                     ->label('Created')
                     ->date(AdminFormatting::DATE)
@@ -1890,6 +1900,15 @@ class ReportResource extends Resource
                         '0' => $query->where('needs_review', false),
                         default => $query,
                     }),
+                // Pending = requested and not yet actioned; actioned = marked done.
+                Tables\Filters\SelectFilter::make('upgrade_status')
+                    ->label('Upgrade')
+                    ->options(['pending' => 'Upgrade pending', 'actioned' => 'Upgrade actioned'])
+                    ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
+                        'pending' => $query->whereNotNull('upgrade_requested_at')->whereNull('upgrade_actioned_at'),
+                        'actioned' => $query->whereNotNull('upgrade_actioned_at'),
+                        default => $query,
+                    }),
                 Tables\Filters\TrashedFilter::make(),
             ])
             ->actions([
@@ -1902,6 +1921,25 @@ class ReportResource extends Resource
                     // A trashed report 404s publicly, so only offer the link for a
                     // live, published report.
                     ->visible(fn (Report $record) => $record->status === 'published' && ! $record->trashed()),
+                // Clear a pending upgrade once staff have actioned it in Loop. Stamps
+                // upgrade_actioned_at (keeps the record as an audit trail); visible only
+                // while the upgrade is pending.
+                Tables\Actions\Action::make('mark_upgrade_done')
+                    ->label('Mark upgrade done')
+                    ->icon('heroicon-o-check-circle')
+                    ->color('success')
+                    ->requiresConfirmation()
+                    ->modalHeading('Mark this upgrade as done')
+                    ->modalDescription('Confirm you have actioned this subscription upgrade in Loop. This clears it from the pending queue.')
+                    ->visible(fn (Report $record): bool => (bool) $record->upgrade_requested_at && ! $record->upgrade_actioned_at)
+                    ->action(function (Report $record): void {
+                        $record->update(['upgrade_actioned_at' => now()]);
+
+                        Notification::make()
+                            ->title('Upgrade marked as done')
+                            ->success()
+                            ->send();
+                    }),
                 Tables\Actions\EditAction::make(),
                 // Soft delete + Restore only — no force-delete in the UI (any role).
                 Tables\Actions\DeleteAction::make(),

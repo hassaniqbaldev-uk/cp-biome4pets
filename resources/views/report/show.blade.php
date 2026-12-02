@@ -1020,7 +1020,9 @@
                      report's plan to this retest's. Null (omitted) for a non-retest or
                      when either plan can't be resolved. Inline-styled like the plan body
                      text (report.css is purged — step-6 convention). --}}
-                @php $planChangeLine = $report->planChangeLine(); @endphp
+                {{-- Suppressed for a subscriber retest: it would name the customer's
+                     previous plan, which we never do for an existing subscriber. --}}
+                @php $planChangeLine = $report->subscriberRetest() ? null : $report->planChangeLine(); @endphp
                 @if(filled($planChangeLine))
                     <p class="text-sm" style="color:#55505A; font-weight:600; margin:0;">{{ $planChangeLine }}</p>
                 @endif
@@ -1047,9 +1049,44 @@
                 </div>
                 @endif
 
+                {{-- Subscriber upgrade card — a pet already on a subscription
+                     (pets.is_subscriber), on a retest, whose recommended plan differs
+                     from the original (or the original plan is unknown). Replaces the
+                     "subscribe now" push (no second subscription): we invite them to
+                     upgrade the plan they're already on. NEVER for a Biome Balance pet
+                     (they keep their programme box above) nor when the plan is unchanged
+                     (then nothing shows). The body never names the old plan. --}}
+                @if($report->isSubscriberUpgrade())
+                <div style="border:1px solid #E3F0FF; border-radius:18px; overflow:hidden; background:#FAF8FF; display:flex; flex-wrap:wrap; box-shadow:0 8px 24px rgba(48,28,71,.06);">
+                    <div class="sub-panel__info" style="flex:0 1 65%; min-width:300px; padding:26px 28px;">
+                        <span style="display:inline-block; background:#4654A4; color:#fff; font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; padding:4px 11px; border-radius:999px;">Recommended update</span>
+                        <h3 class="text-navy" style="font-size:22px; font-weight:700; margin:13px 0 8px; line-height:1.2;">A better plan for {{ $petName }}</h3>
+                        <p class="text-sm" style="color:#55505A; margin:0 0 16px;">{{ $petName }}'s latest results point to a protocol that suits them better now. As you're already subscribed with us, there's no need to start a new subscription — we can switch you over. Request the update below and we'll take care of the change for you.</p>
+                        <p style="font-size:13px; color:#55505A; margin:0;">Same simple {{ filled($subPrice) ? $subPrice.' ' : '' }}subscription. Pause or cancel anytime.</p>
+                    </div>
+                    <div class="bg-navy text-white sub-panel__price" style="flex:0 1 35%; min-width:240px; padding:28px 26px; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center;">
+                        @if(filled($subPrice))
+                            <div style="font-size:28px; font-weight:700; line-height:1;">{{ $subPrice }}</div>
+                            <div style="font-size:13px; color:rgba(255,255,255,.65); margin:6px 0 16px;">your current subscription</div>
+                        @endif
+                        @if($report->upgrade_requested_at)
+                            {{-- Already requested (persisted) — show the confirmation, no button. --}}
+                            <div style="width:100%; text-align:center; font-weight:600; font-size:15px; padding:13px 18px; border-radius:9px; background:rgba(255,255,255,.14); color:#fff;">Request received, we'll be in touch</div>
+                        @else
+                            <form method="POST" action="{{ route('report.request-upgrade', ['token' => $report->public_token]) }}" style="width:100%; margin:0;">
+                                @csrf
+                                <button type="submit" class="bg-teal hover:bg-teal/90 text-white" style="display:block; width:100%; text-align:center; font-weight:600; font-size:15px; border:0; cursor:pointer; padding:13px 18px; border-radius:9px;">Request this upgrade</button>
+                            </form>
+                        @endif
+                    </div>
+                </div>
+                @endif
+
                 {{-- Subscribe panel — only when the plan's subscription is available AND
-                     this isn't a no-commerce (hide_commerce) report. --}}
-                @if($subAvailable && ! $report->hide_commerce)
+                     this isn't a no-commerce (hide_commerce) report, and the pet isn't an
+                     existing subscriber on a retest (they get the upgrade card, or nothing
+                     when the plan is unchanged — never a second "subscribe now"). --}}
+                @if($subAvailable && ! $report->hide_commerce && ! $report->subscriberRetest())
                 <div style="border:1px solid #E3F0FF; border-radius:18px; overflow:hidden; background:#FAF8FF; display:flex; flex-wrap:wrap; box-shadow:0 8px 24px rgba(48,28,71,.06);">
                     <div class="sub-panel__info" style="flex:0 1 65%; min-width:300px; padding:26px 28px;">
                         <span style="display:inline-block; background:#4654A4; color:#fff; font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; padding:4px 11px; border-radius:999px;">Recommended</span>
@@ -1304,9 +1341,10 @@
                 </div>
 
                 {{-- Closing subscription nudge — only when the plan's subscription
-                     is available (same condition as the top subscribe panel) and this
-                     isn't a no-commerce (hide_commerce) report. --}}
-                @if($subAvailable && ! $report->hide_commerce)
+                     is available (same condition as the top subscribe panel), this
+                     isn't a no-commerce (hide_commerce) report, and the pet isn't an
+                     existing subscriber on a retest (no second "subscribe now"). --}}
+                @if($subAvailable && ! $report->hide_commerce && ! $report->subscriberRetest())
                 <div class="bg-navy text-white" style="border-radius:18px; padding:28px 26px; text-align:center;">
                     <h3 style="font-size:18px; font-weight:700; margin:0 0 6px;">Ready to get started?</h3>
                     <p style="font-size:14px; color:rgba(255,255,255,.78); margin:0 auto 18px; max-width:48ch; line-height:1.6;">Subscribe to {{ $planName ?: 'your plan' }} and we'll handle the rest, with the right products, in the right order, delivered to your door.</p>

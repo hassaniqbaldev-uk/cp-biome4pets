@@ -96,6 +96,10 @@ class Report extends Model
         // Opt-in: compute diversity with the legacy all-rows method (matches Carol's
         // manual reports). Default false → current species-only behaviour unchanged.
         'legacy_diversity',
+        // Pending subscription-upgrade state (subscriber retest whose plan changed).
+        'upgrade_requested_at',
+        'upgrade_actioned_at',
+        'upgrade_target_plan_id',
     ];
 
     protected $casts = [
@@ -130,6 +134,8 @@ class Report extends Model
         'reviewed_at' => 'datetime',
         // {code, text} — the plan-selection reason (admin-only display).
         'recommendation_reason' => 'array',
+        'upgrade_requested_at' => 'datetime',
+        'upgrade_actioned_at' => 'datetime',
     ];
 
     /**
@@ -632,6 +638,49 @@ class Report extends Model
         return $planName === ''
             ? ''
             : "Based on this retest, we recommend the {$planName} plan.";
+    }
+
+    /**
+     * A pet already on a subscription (pets.is_subscriber), on a RETEST, who is NOT a
+     * Biome Balance package customer. Such a customer must never see the "subscribe
+     * now" push again (they would end up with a second subscription) — the views
+     * suppress the normal subscribe panel/nudge and, when the plan has changed, offer
+     * an upgrade instead (see isSubscriberUpgrade()). Biome Balance pets are excluded
+     * here: they keep their "Your Biome Balance Programme" box. A first-test report is
+     * never a subscriber-retest (a subscriber's first report predates their plan).
+     */
+    public function subscriberRetest(): bool
+    {
+        return (bool) $this->pet?->is_subscriber
+            && ! $this->pet?->biome_balance
+            && $this->isRetest();
+    }
+
+    /**
+     * Show the subscriber "upgrade" prompt: a subscriberRetest() whose recommended
+     * plan DIFFERS from the original report's plan — OR whose original plan is unknown
+     * (unresolvable/deleted), where we can't prove it is unchanged so we offer the
+     * upgrade. When the plan is unchanged we show nothing (no second subscription, no
+     * upgrade). Drives both the web upgrade card and the PDF static line.
+     */
+    public function isSubscriberUpgrade(): bool
+    {
+        if (! $this->subscriberRetest()) {
+            return false;
+        }
+
+        $originalPlanId = $this->retestOf?->plan_id;
+
+        return $this->plan_id && (blank($originalPlanId) || $originalPlanId !== $this->plan_id);
+    }
+
+    /**
+     * The plan recommended at the moment the customer requested an upgrade (frozen on
+     * upgrade_target_plan_id), so staff see which plan to move them to in Loop.
+     */
+    public function upgradeTargetPlan()
+    {
+        return $this->belongsTo(Plan::class, 'upgrade_target_plan_id');
     }
 
     /**

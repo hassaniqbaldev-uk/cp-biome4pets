@@ -4,7 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Report;
 use App\Models\Setting;
+use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Filament\Notifications\Actions\Action as NotificationAction;
+use Filament\Notifications\Notification as FilamentNotification;
 use Illuminate\Support\Str;
 
 class ReportController extends Controller
@@ -12,7 +15,9 @@ class ReportController extends Controller
     public function show(string $token)
     {
         $report = Report::where('public_token', $token)
-            ->with(['client', 'pet.client', 'test', 'plan', 'catalogProducts', 'steps.products.catalogProduct'])
+            // retestOf.plan is loaded so the subscriber-upgrade check can compare this
+            // retest's recommended plan with the original report's plan.
+            ->with(['client', 'pet.client', 'test', 'plan', 'retestOf.plan', 'catalogProducts', 'steps.products.catalogProduct'])
             ->firstOrFail();
 
         // Publish-gate WITH an admin-preview exception:
@@ -139,12 +144,69 @@ class ReportController extends Controller
         ]);
     }
 
+    /**
+     * Record a customer's "request this upgrade" click (subscriber on a retest whose
+     * recommended plan has changed). Publish-gated like show(). IDEMPOTENT: acts only
+     * when upgrade_requested_at is still null, so a second POST (double-click, re-POST)
+     * records nothing and sends no second admin notification. On the first request it
+     * freezes the target plan (the plan recommended right now) and notifies admins via
+     * a database notification (the admin bell + the dashboard queue + reports list).
+     */
+    public function requestUpgrade(string $token)
+    {
+        $report = Report::where('public_token', $token)
+            ->with(['pet', 'plan'])
+            ->firstOrFail();
+
+        // Never act on a draft/unpublished report (same gate as show()).
+        if (! $report->isPublished()) {
+            return $this->finalisingResponse();
+        }
+
+        // Idempotency pivot: only the FIRST request writes + notifies.
+        if (is_null($report->upgrade_requested_at)) {
+            $report->update([
+                'upgrade_requested_at' => now(),
+                // Freeze which plan to move them to, even if the report's plan changes later.
+                'upgrade_target_plan_id' => $report->plan_id,
+            ]);
+
+            $petName = $report->petField('name') ?: 'A pet';
+            $planName = $report->plan?->name ?? 'a new plan';
+
+            // Notify every admin (admin + super admin) via the database bell.
+            $admins = User::whereIn('role', [User::ROLE_ADMIN, User::ROLE_SUPER_ADMIN])->get();
+
+            if ($admins->isNotEmpty()) {
+                FilamentNotification::make()
+                    ->title('Subscription upgrade requested')
+                    ->body("{$petName} has requested an upgrade to {$planName}.")
+                    ->icon('heroicon-o-arrow-up-circle')
+                    ->warning()
+                    ->actions([
+                        // Hardcoded admin path (this runs outside the Filament panel, so
+                        // Resource::getUrl() has no current panel to resolve against).
+                        NotificationAction::make('view')
+                            ->label('View report')
+                            ->url(url("/admin/reports/{$report->getKey()}/edit"))
+                            ->markAsRead(),
+                    ])
+                    ->sendToDatabase($admins);
+            }
+        }
+
+        // Back to the report; the now-set timestamp flips the button to the
+        // "request received" state on reload.
+        return redirect()->route('report.show', ['token' => $report->public_token])
+            ->with('upgrade_requested', true);
+    }
+
     public function downloadPdf(string $token)
     {
         // Eager-load the SAME relations as show() so the PDF can render every
         // section the web report does (notably the phased plan + its products).
         $report = Report::where('public_token', $token)
-            ->with(['client', 'pet.client', 'test', 'plan', 'catalogProducts', 'steps.products.catalogProduct'])
+            ->with(['client', 'pet.client', 'test', 'plan', 'retestOf.plan', 'catalogProducts', 'steps.products.catalogProduct'])
             ->firstOrFail();
 
         // Same publish-gate as show(): never hand out a draft/unpublished report's PDF.

@@ -22,6 +22,7 @@ class Pet extends Model
         'is_sensitive',
         'is_large_breed',
         'biome_balance',
+        'is_subscriber',
         'shopify_pet_id',
     ];
 
@@ -30,6 +31,7 @@ class Pet extends Model
         'is_sensitive' => 'boolean',
         'is_large_breed' => 'boolean',
         'biome_balance' => 'boolean',
+        'is_subscriber' => 'boolean',
     ];
 
     protected static function booted(): void

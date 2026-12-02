@@ -27,6 +27,9 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
+            // The admin bell — backs "subscription upgrade requested" alerts (and any
+            // future database notifications). Needs the standard notifications table.
+            ->databaseNotifications()
             ->login()
             // Custom reset/SET-password page: shows the password requirements upfront
             // (helperText) for both the welcome-link and forgot-password flows.
