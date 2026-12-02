@@ -1025,10 +1025,12 @@
                     <p class="text-sm" style="color:#55505A; font-weight:600; margin:0;">{{ $planChangeLine }}</p>
                 @endif
 
-                {{-- Biome Balance reassurance box — only on no-commerce (hide_commerce)
-                     reports. Reassures the customer that the plan below is already part
-                     of their programme, so nothing needs buying separately. --}}
-                @if($report->hide_commerce)
+                {{-- Biome Balance reassurance box — shown for a Biome Balance package
+                     customer (the PET-level biome_balance flag), INDEPENDENT of the
+                     no-commerce pricing toggle. Reassures the customer that the plan
+                     below is already part of their programme, so nothing needs buying
+                     separately. --}}
+                @if($report->pet?->biome_balance)
                 {{-- Card: light-green fill + indigo (#4654A4) left accent bar matching the
                      step-header bar; radius 14px (the product-card radius) and the subscribe
                      panel's shadow. Pill, heading and body reuse the subscribe panel's styles. --}}
@@ -1209,7 +1211,7 @@
                                                 </div>
                                             @endif
                                             <div style="flex:1; min-width:0;">
-                                                @if($report->hide_commerce && $catalog?->bb_excluded)
+                                                @if($report->pet?->biome_balance && $catalog?->bb_excluded)
                                                     {{-- BB-excluded add-on: name + an amber "Available as an add-on"
                                                          pill (plus icon) at the top of the card. Card itself stays
                                                          neutral, same as included products. --}}
@@ -1263,13 +1265,14 @@
                                                 @if(filled($product->how_it_helps))
                                                     <p class="text-sm" style="margin:12px 0 0;"><b class="text-navy">How it will help {{ $petName }}:</b> {{ $product->how_it_helps }}</p>
                                                 @endif
-                                                {{-- The buy/tag affordance row. A BB-excluded product (hide_commerce)
-                                                     gets an "available separately" explainer box INSTEAD of the tag
-                                                     row (the top-of-card pill carries the status). Otherwise, in
+                                                {{-- The buy/tag affordance row. For a Biome Balance pet, a BB-excluded
+                                                     product gets an "available separately" explainer box INSTEAD of the
+                                                     tag row (the top-of-card pill carries the status) — this is BB
+                                                     messaging, so it keys off the pet's biome_balance flag. Otherwise, in
                                                      no-commerce mode the OPTIONAL branch (buy link + "Optional add-on"
                                                      tag) is suppressed so there's no empty gap; the INCLUDED
                                                      "Included in plan" tag is plan info (not commerce) and still shows. --}}
-                                                @if($report->hide_commerce && $catalog?->bb_excluded)
+                                                @if($report->pet?->biome_balance && $catalog?->bb_excluded)
                                                     {{-- Explainer box — mirrors the prose-step "Tip" callout geometry
                                                          (radius 10px, padding 14px 16px) in calm amber. --}}
                                                     <div style="margin-top:16px; background:#FBF4E6; border:1px solid #F0E2C4; border-radius:10px; padding:14px 16px; display:flex; align-items:flex-start; gap:10px;">

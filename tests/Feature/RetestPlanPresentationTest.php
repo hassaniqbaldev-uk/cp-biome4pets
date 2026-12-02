@@ -16,9 +16,10 @@ use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /**
- * Retest plan presentation (step 7e): hide_commerce defaults true at the first-link moment
- * (prices/subscribe hidden) while staying toggle-able, and a factual plan-change line
- * renders in the plan section on web + PDF. Uses the real Teddy fixtures for the link freeze.
+ * Retest plan presentation: linking a retest does NOT touch hide_commerce (that default
+ * was removed — hiding prices is a per-report decision, and the Biome Balance message is a
+ * pet-level flag), so a standard retest shows prices and no BB box; and a factual
+ * plan-change line renders in the plan section on web + PDF. Uses the real Teddy fixtures.
  */
 class RetestPlanPresentationTest extends TestCase
 {
@@ -93,7 +94,7 @@ class RetestPlanPresentationTest extends TestCase
         $this->attachPlan($original, $this->makePlan($origPlan));
         $this->attachPlan($retest, $this->makePlan($retestPlan));
 
-        // Link → first-time freeze (sets hide_commerce = true).
+        // Link → first-time freeze (comparison + key changes only; no hide_commerce).
         $retest->update(['retest_of_report_id' => $original->id]);
         $retest->update(ReportGeneration::retestFreezePayload($retest->fresh()));
 
@@ -114,28 +115,27 @@ class RetestPlanPresentationTest extends TestCase
         ])])->render();
     }
 
-    public function test_linking_sets_hide_commerce_and_hides_subscribe_and_toggle_persists(): void
+    public function test_linking_does_not_set_hide_commerce_and_prices_show(): void
     {
         [, $retest] = $this->seedLinkedRetest('Plan A', 'Plan B');
 
-        // Defaulted on at the first-link moment.
-        $this->assertTrue($retest->fresh()->hide_commerce);
+        // Linking a retest no longer forces hide_commerce.
+        $this->assertFalse($retest->fresh()->hide_commerce);
 
-        // Subscribe panel / price not rendered while hidden.
+        // So a standard retest (pet not Biome Balance) shows prices + subscribe and NO box.
         $web = $this->web($retest->fresh());
-        $this->assertStringNotContainsString('Subscribe to', $web);
-        $this->assertStringNotContainsString('£30 / month', $web);
-        // The no-commerce reassurance box takes its place.
-        $this->assertStringContainsString('Your Biome Balance Programme', $web);
+        $this->assertStringContainsString('Subscribe to', $web);
+        $this->assertStringContainsString('£30 / month', $web);
+        $this->assertStringNotContainsString('Your Biome Balance Programme', $web);
 
-        // Team toggles it back off → a re-save (same freeze path) must NOT re-force it.
-        $retest->update(['hide_commerce' => false]);
+        // Staff can still opt a report out of pricing per report; the freeze never re-forces it.
+        $retest->update(['hide_commerce' => true]);
         $retest->update(ReportGeneration::retestFreezePayload($retest->fresh()));
-        $this->assertFalse($retest->fresh()->hide_commerce, 're-save must not re-force hide_commerce');
+        $this->assertTrue($retest->fresh()->hide_commerce, 'freeze must leave a staff-set hide_commerce alone');
 
         $web2 = $this->web($retest->fresh());
-        $this->assertStringContainsString('Subscribe to', $web2);
-        $this->assertStringContainsString('£30 / month', $web2);
+        $this->assertStringNotContainsString('Subscribe to', $web2);
+        $this->assertStringNotContainsString('£30 / month', $web2);
     }
 
     public function test_plan_change_line_updated_on_web_and_pdf(): void

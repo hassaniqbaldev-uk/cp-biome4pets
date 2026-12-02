@@ -620,24 +620,17 @@ class ReportGeneration
             $payload['retest_key_changes'] = RetestComparison::keyChangesDefault($comparison);
         }
 
-        // One-time default: when a report BECOMES a retest (retest_comparison transitions
-        // from null to populated), also default hide_commerce = true, so a retest hides
-        // prices/subscribe by default (the owner is mid-programme). Set ONLY at that first
-        // transition — seed-only-when-null spirit — so the team can toggle it back off and
-        // it stays off on every later re-save/regenerate (where retest_comparison is already
-        // populated, so this branch is skipped). Never touched for a non-retest.
-        if ($comparison !== null && $report->retest_comparison === null) {
-            $payload['hide_commerce'] = true;
-        }
-
+        // NB: becoming a retest no longer touches hide_commerce. Hiding prices/subscribe
+        // is a per-report pricing decision (the "No commerce (plan only)" toggle), and the
+        // Biome Balance message is a PET-level flag (pets.biome_balance) — both independent
+        // of retest status. A retest therefore shows prices unless staff opt out per report.
         return $payload;
     }
 
     /**
      * Build the FULL retest pipeline for a newly-created report in one pass, so a retest
      * is complete after a single generate (no separate regenerate):
-     *   1. retestFreezePayload — freeze the comparison, seed the Key Changes default, and
-     *      default hide_commerce at the first-link transition; and
+     *   1. retestFreezePayload — freeze the comparison and seed the Key Changes default; and
      *   2. generateRetestSummary — the grounded AI summary, read from those now-frozen
      *      facts (so it must run AFTER the freeze).
      *
@@ -858,8 +851,8 @@ class ReportGeneration
             }
 
             // Build the full retest pipeline IF this report was created already linked to
-            // an original (freeze + key changes + hide_commerce default + the AI summary) —
-            // so a retest is complete in one pass. A non-retest never enters here (guarded),
+            // an original (freeze + key changes + the AI summary) — so a retest is complete
+            // in one pass. A non-retest never enters here (guarded),
             // so its creation is exactly as before.
             if ($report->isRetest()) {
                 self::buildRetestOnCreate($report);

@@ -72,6 +72,9 @@ class PetResource extends Resource
                                 'Other' => 'Other',
                             ]),
                         ...\App\Filament\Forms\PetProfileFields::flags(),
+                        Forms\Components\Toggle::make('biome_balance')
+                            ->label('Biome Balance programme')
+                            ->helperText('Marks this pet as a Biome Balance package customer.'),
                         Forms\Components\TextInput::make('shopify_pet_id')
                             ->label('Shopify Pet ID')
                             ->maxLength(255)

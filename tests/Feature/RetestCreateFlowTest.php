@@ -22,7 +22,7 @@ use Tests\TestCase;
 /**
  * The retest create flow (step 11): the "Retest of" link lives on wizard step 1, and a
  * single create of a linked retest runs the FULL pipeline in one pass — freeze comparison,
- * seed key changes, default hide_commerce, and generate the AI summary — with no separate
+ * seed key changes, and generate the AI summary — with no separate
  * regenerate. A normal report (no link) is created exactly as before and writes none of the
  * retest fields. Uses the real Teddy fixtures.
  */
@@ -162,10 +162,11 @@ class RetestCreateFlowTest extends TestCase
         $this->assertIsArray($report->retest_summary);
         $this->assertSame('CONCLUSION-XYZ', $report->retest_summary['conclusion']);
 
-        // Plan populated, hide_commerce defaulted on.
+        // Plan populated. hide_commerce is NOT auto-set on a retest anymore (pricing is a
+        // per-report decision; the Biome Balance message is a pet-level flag).
         $this->assertSame($plan->id, $report->plan_id);
         $this->assertTrue($report->steps()->exists());
-        $this->assertTrue($report->hide_commerce);
+        $this->assertFalse((bool) $report->hide_commerce);
     }
 
     public function test_creating_a_normal_report_writes_no_retest_fields(): void

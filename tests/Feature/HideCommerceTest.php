@@ -37,10 +37,10 @@ class HideCommerceTest extends TestCase
         Artisan::call('migrate', ['--force' => true]);
     }
 
-    private function makeReport(bool $hideSubscribe = false, bool $hideCommerce = false, bool $excludeIncluded = false): Report
+    private function makeReport(bool $hideSubscribe = false, bool $hideCommerce = false, bool $excludeIncluded = false, bool $biomeBalance = false): Report
     {
         $client = Client::create(['name' => 'Owner', 'email' => 'o'.uniqid().'@e.com']);
-        $pet = Pet::create(['client_id' => $client->id, 'name' => 'Lola']);
+        $pet = Pet::create(['client_id' => $client->id, 'name' => 'Lola', 'biome_balance' => $biomeBalance]);
         $test = Test::create([
             'pet_id' => $pet->id, 'client_id' => $client->id, 'order_id' => '4481-BB', 'sample_id' => '4481-BB',
             'report_date' => '2026-06-17', 'phylum_data' => ['Firmicutes' => 40], 'diversity_score' => 2.4,
@@ -206,67 +206,73 @@ class HideCommerceTest extends TestCase
         $this->assertFalse($r->hide_subscribe);
     }
 
-    // ── Part A: "Your Biome Balance Programme" reassurance box ───────────────
+    // ── Part A: "Your Biome Balance Programme" box — PET flag, not hide_commerce ──
 
-    public function test_box_shows_only_on_hide_commerce_web(): void
+    public function test_box_shows_on_biome_balance_pet_web(): void
     {
-        $on = $this->web($this->makeReport(hideCommerce: true));
+        $on = $this->web($this->makeReport(biomeBalance: true));
         $this->assertStringContainsString('Your Biome Balance Programme', $on);
         $this->assertStringContainsString('Included programme', $on);   // the pill
         $this->assertStringContainsString('already included in your package', $on);
         $this->assertStringContainsString('Dr Carol Hughes', $on);
 
-        $off = $this->web($this->makeReport());
-        $this->assertStringNotContainsString('Your Biome Balance Programme', $off);
+        // Not a BB pet → no box, even with hide_commerce on (decoupled from pricing).
+        $this->assertStringNotContainsString('Your Biome Balance Programme', $this->web($this->makeReport()));
+        $this->assertStringNotContainsString('Your Biome Balance Programme', $this->web($this->makeReport(hideCommerce: true)));
     }
 
-    public function test_box_shows_only_on_hide_commerce_pdf(): void
+    public function test_box_shows_on_biome_balance_pet_pdf(): void
     {
-        $on = $this->pdf($this->makeReport(hideCommerce: true));
+        $on = $this->pdf($this->makeReport(biomeBalance: true));
         $this->assertStringContainsString('Your Biome Balance Programme', $on);
         $this->assertStringContainsString('Included programme', $on);   // the pill
         $this->assertStringContainsString('sent to you automatically', $on);
 
-        $off = $this->pdf($this->makeReport());
-        $this->assertStringNotContainsString('Your Biome Balance Programme', $off);
+        // Not a BB pet → no box, even with hide_commerce on.
+        $this->assertStringNotContainsString('Your Biome Balance Programme', $this->pdf($this->makeReport()));
+        $this->assertStringNotContainsString('Your Biome Balance Programme', $this->pdf($this->makeReport(hideCommerce: true)));
     }
 
-    // ── Part B: "Available as an add-on" label for bb_excluded products ──────
+    // ── Part B: "Available as an add-on" label — PET flag, not hide_commerce ──
 
-    public function test_bb_excluded_product_shows_addon_label_on_hide_commerce_report(): void
+    public function test_bb_excluded_product_shows_addon_label_for_biome_balance_pet(): void
     {
-        $web = $this->web($this->makeReport(hideCommerce: true, excludeIncluded: true));
+        // A genuine BB no-commerce report: BB pet (drives the label) + hide_commerce
+        // (hides pricing). The flagged (included-but-excluded) product reads as an add-on,
+        // NOT "Included": an amber pill by the name + an "available separately" box.
+        $web = $this->web($this->makeReport(hideCommerce: true, excludeIncluded: true, biomeBalance: true));
 
-        // The flagged (included-but-excluded) product reads as an add-on, NOT "Included":
-        // an amber pill by the name + an "available separately" explainer box.
         $this->assertStringContainsString('Available as an add-on', $web);
         $this->assertStringContainsString('Available separately if you\'d like to add it.', $web);
         $this->assertStringNotContainsString('Included in plan', $web);
     }
 
+    public function test_bb_excluded_label_is_independent_of_hide_commerce(): void
+    {
+        // BB pet but prices SHOWN (hide_commerce false): the add-on label still shows,
+        // because it keys off the pet flag, not the pricing toggle.
+        $web = $this->web($this->makeReport(excludeIncluded: true, biomeBalance: true));
+        $this->assertStringContainsString('Available as an add-on', $web);
+    }
+
     public function test_bb_excluded_product_is_unchanged_on_a_standard_report(): void
     {
-        // Same flagged product, but hide_commerce is false (standard report): it must
-        // render exactly as before — "Included in plan", no add-on label.
+        // Flagged product, but the pet is NOT a BB customer (standard report): it must
+        // render exactly as before — "Included in plan", no add-on label — regardless of
+        // hide_commerce.
         $web = $this->web($this->makeReport(excludeIncluded: true));
-
         $this->assertStringContainsString('Included in plan', $web);
         $this->assertStringNotContainsString('Available as an add-on', $web);
+
+        $noCommerce = $this->web($this->makeReport(hideCommerce: true, excludeIncluded: true));
+        $this->assertStringContainsString('Included in plan', $noCommerce);
+        $this->assertStringNotContainsString('Available as an add-on', $noCommerce);
     }
 
-    public function test_bb_excluded_is_ignored_without_hide_commerce_even_with_flag(): void
+    public function test_unflagged_product_reads_included_for_biome_balance_pet(): void
     {
-        // Flag set but neither hide mode → the whole plan + commerce show normally and
-        // the product keeps its "Included in plan" tag (flag is inert off BB reports).
-        $web = $this->web($this->makeReport(excludeIncluded: true));
-        $this->assertStringContainsString('Subscribe to plan', $web);
-        $this->assertStringContainsString('Included in plan', $web);
-    }
-
-    public function test_unflagged_product_still_reads_included_on_hide_commerce_report(): void
-    {
-        // hide_commerce ON but product NOT flagged → still "Included in plan".
-        $web = $this->web($this->makeReport(hideCommerce: true));
+        // BB pet but product NOT flagged bb_excluded → still "Included in plan".
+        $web = $this->web($this->makeReport(biomeBalance: true));
         $this->assertStringContainsString('Included in plan', $web);
         $this->assertStringNotContainsString('Available as an add-on', $web);
     }

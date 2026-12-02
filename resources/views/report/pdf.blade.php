@@ -990,9 +990,10 @@
         <p style="font-weight: bold; color: #301C47; margin: 0 0 14px;">{{ $planChangeLine }}</p>
         @endif
 
-        {{-- Biome Balance reassurance box — only on no-commerce (hide_commerce)
-             reports; mirrors the web callout. DomPDF-safe inline styles / table. --}}
-        @if($report->hide_commerce)
+        {{-- Biome Balance reassurance box — shown for a Biome Balance package customer
+             (the PET-level biome_balance flag), INDEPENDENT of the no-commerce pricing
+             toggle; mirrors the web callout. DomPDF-safe inline styles / table. --}}
+        @if($report->pet?->biome_balance)
         {{-- Same look as the web box, DomPDF-safe: light-green fill, indigo (#4654A4)
              left accent via border-left on the td, green "Included programme" pill
              (inline-block), navy heading, three paragraphs. Solid borders (no shadow). --}}

@@ -21,7 +21,8 @@ use Tests\TestCase;
 /**
  * PART A + retest plan-copy end-to-end: a firing retest (Spirochaetes > 2.5) built through
  * the normal retest pipeline must have its FORCED plan (Spirochaetes Reset) materialised —
- * steps + products visible on web AND pdf, prices hidden, trigger products detached, the
+ * steps + products visible on web AND pdf (prices hidden when hide_commerce is set),
+ * trigger products detached, the
  * retest_review flag set, AND the materialised steps carrying REAL per-pet copy (generated
  * through the same OpenAiService::generatePlanCopy → validatePlanCopy guardrail a first-test
  * report uses), not the placeholder seed — all WITHOUT a manual "Apply plan" click.
@@ -157,8 +158,9 @@ class RetestOverridePlanRenderTest extends TestCase
         $this->assertContains('PetBiome Prebiotic', $productNames);
         $this->assertContains('PetBiome Maintenance', $productNames);
 
-        // Prices hidden on retests, and held for review.
-        $this->assertTrue((bool) $retest->hide_commerce, 'retest should hide commerce/prices');
+        // Retests no longer auto-hide commerce (pricing is a per-report decision now), but
+        // are still held for review.
+        $this->assertFalse((bool) $retest->hide_commerce, 'retest must not auto-hide commerce');
         $this->assertTrue((bool) $retest->needs_review);
         $codes = collect($retest->review_flags['issues'] ?? [])->pluck('code')->all();
         $this->assertContains('retest_review', $codes);
@@ -203,14 +205,18 @@ class RetestOverridePlanRenderTest extends TestCase
 
     public function test_web_render_shows_the_overridden_plan_steps_with_prices_hidden(): void
     {
-        $html = $this->render($this->firingRetest(), 'report.show');
+        // Staff opt THIS retest out of pricing (hide_commerce is now a per-report choice,
+        // no longer auto-set): the forced plan's steps still render, prices do not.
+        $retest = $this->firingRetest();
+        $retest->update(['hide_commerce' => true]);
+        $html = $this->render($retest, 'report.show');
 
         // The plan section renders with the forced plan's products (steps visible).
         $this->assertStringContainsString('Antimicrobic', $html);
         $this->assertStringContainsString('PetBiome Prebiotic', $html);
         $this->assertStringContainsString('PetBiome Maintenance', $html);
 
-        // Prices hidden on a retest: no subscribe CTA and no "/ month" price string.
+        // Prices hidden by hide_commerce: no subscribe CTA and no "/ month" price string.
         $this->assertStringNotContainsString('Subscribe to plan', $html);
         $this->assertStringNotContainsString('/ month', $html);
     }
@@ -220,13 +226,17 @@ class RetestOverridePlanRenderTest extends TestCase
         // The PDF renders a COMPACT plan summary (name + phase/step descriptor + the
         // Biome Balance box), not the full product cards — but its whole section is still
         // gated on plan_id && steps->isNotEmpty(), so it only appears because the forced
-        // plan was materialised. Product cards live on the online report.
-        $html = $this->render($this->firingRetest(), 'report.pdf');
+        // plan was materialised. Product cards live on the online report. A Biome Balance
+        // customer's no-commerce retest: BB pet (drives the box) + hide_commerce (no prices).
+        $retest = $this->firingRetest();
+        $retest->pet->update(['biome_balance' => true]);
+        $retest->update(['hide_commerce' => true]);
+        $html = $this->render($retest, 'report.pdf');
 
         $this->assertStringContainsString('Recommended Next Steps', $html);         // plan section rendered
         $this->assertStringContainsString('Spirochaetes Reset (retest)', $html);    // the forced plan name
         $this->assertStringContainsString('guided step', $html);                    // descriptor from the 3 materialised steps
-        $this->assertStringContainsString('Your Biome Balance Programme', $html);   // hide_commerce reassurance box
+        $this->assertStringContainsString('Your Biome Balance Programme', $html);   // BB reassurance box (pet flag)
         // No commerce CTA / price on a retest.
         $this->assertStringNotContainsString('full plan &amp; subscription', $html);
         $this->assertStringNotContainsString('/ month', $html);

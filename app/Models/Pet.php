@@ -21,6 +21,7 @@ class Pet extends Model
         'diet',
         'is_sensitive',
         'is_large_breed',
+        'biome_balance',
         'shopify_pet_id',
     ];
 
@@ -28,6 +29,7 @@ class Pet extends Model
         'date_of_birth' => 'date',
         'is_sensitive' => 'boolean',
         'is_large_breed' => 'boolean',
+        'biome_balance' => 'boolean',
     ];
 
     protected static function booted(): void
