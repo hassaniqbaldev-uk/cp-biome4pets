@@ -901,27 +901,27 @@ class ReportResource extends Resource
                                 ->visible(fn (Forms\Get $get): bool => filled($get('retest_of_report_id')))
                                 ->schema([
                                     Forms\Components\Textarea::make('retest_summary.conclusion')
-                                        ->label('Retest summary — Conclusion (headline)')
+                                        ->label('Retest summary: Conclusion (headline)')
                                         ->rows(2)
                                         ->columnSpanFull(),
                                     Forms\Components\Textarea::make('retest_summary.started')
-                                        ->label('Retest summary — Where we started')
+                                        ->label('Retest summary: Where we started')
                                         ->rows(3)
                                         ->columnSpanFull(),
                                     Forms\Components\Textarea::make('retest_summary.improved')
-                                        ->label('Retest summary — What has improved')
+                                        ->label('Retest summary: What has improved')
                                         ->rows(3)
                                         ->columnSpanFull(),
                                     Forms\Components\Textarea::make('retest_summary.attention')
-                                        ->label('Retest summary — What still needs attention')
+                                        ->label('Retest summary: What still needs attention')
                                         ->rows(3)
                                         ->columnSpanFull(),
                                     Forms\Components\Textarea::make('retest_summary.meaning')
-                                        ->label('Retest summary — What this means')
+                                        ->label('Retest summary: What this means')
                                         ->rows(3)
                                         ->columnSpanFull(),
                                     Forms\Components\Textarea::make('retest_summary.recommend')
-                                        ->label('Retest summary — What we recommend next')
+                                        ->label('Retest summary: What we recommend next')
                                         ->rows(3)
                                         ->columnSpanFull(),
                                 ]),
@@ -1027,7 +1027,7 @@ class ReportResource extends Resource
                                 ->visible(fn (Forms\Get $get): bool => filled($get('retest_of_report_id')))
                                 ->schema([
                                     Forms\Components\Repeater::make('retest_key_changes.increases')
-                                        ->label('Key changes — New priorities (increases)')
+                                        ->label('Key changes: New priorities (increases)')
                                         ->schema(static::keyChangeRowSchema([
                                             'New' => 'New',
                                             'Marked increase' => 'Marked increase',
@@ -1040,7 +1040,7 @@ class ReportResource extends Resource
                                         ->addActionLabel('Add a priority')
                                         ->itemLabel(fn (array $state): ?string => $state['name'] ?? null),
                                     Forms\Components\Repeater::make('retest_key_changes.decreases')
-                                        ->label('Key changes — Improved (decreases)')
+                                        ->label('Key changes: Improved (decreases)')
                                         ->schema(static::keyChangeRowSchema([
                                             'Resolved' => 'Resolved',
                                             'Marked reduction' => 'Marked reduction',

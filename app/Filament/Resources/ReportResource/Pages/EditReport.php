@@ -508,7 +508,39 @@ class EditReport extends EditRecord
         // preserved (seeded only when currently null). Reuses steps 2 + 7a/7b.
         $this->record->update(\App\Support\ReportGeneration::retestFreezePayload($this->record->refresh()));
 
+        // Keep the frozen pet NAME in step with the live Pet on every plain Save, so a
+        // corrected pet name reaches the report heading without a full regenerate (fixes
+        // the "Asiak" → "Audrey" case on report 6223). Name ONLY — the other snapshot
+        // fields (breed, diet, sex, dob, health_notes) stay frozen as-generated. Safe for
+        // all reports: the snapshot name should always match the live pet, so this is NOT
+        // gated to retests. No-ops when the report has no pet or no snapshot yet (petField
+        // then already falls back to the live pet, so the heading is correct regardless).
+        $this->syncPetSnapshotName();
+
         $this->fillForm();
+    }
+
+    /**
+     * Re-sync pet_snapshot['name'] from the live Pet, leaving every other frozen field
+     * untouched. Idempotent: a no-op when the name already matches, when the report has
+     * no pet, or when no snapshot has been frozen yet.
+     */
+    protected function syncPetSnapshotName(): void
+    {
+        $report = $this->record->refresh();
+        $pet = $report->pet;
+        $snapshot = $report->pet_snapshot;
+
+        if ($pet === null || ! is_array($snapshot)) {
+            return;
+        }
+
+        if (($snapshot['name'] ?? null) === $pet->name) {
+            return;
+        }
+
+        $snapshot['name'] = $pet->name;
+        $report->update(['pet_snapshot' => $snapshot]);
     }
 
     /**
