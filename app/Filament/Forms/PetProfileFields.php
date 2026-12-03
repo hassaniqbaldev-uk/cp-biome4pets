@@ -88,7 +88,11 @@ class PetProfileFields
     }
 
     /**
-     * The two profile flag fields — identical across every pet form.
+     * The pet-profile flag fields — identical across every pet form (PetResource, the
+     * report-wizard pet create-option form, and the client hub's pets relation
+     * manager). Defined ONCE here so all three stay in parity: a toggle added here
+     * appears on every pet-create/edit surface, which is why the two programme flags
+     * (biome_balance, is_subscriber) live here rather than inline on one form.
      *
      * @return array<int, Forms\Components\Component>
      */
@@ -101,6 +105,15 @@ class PetProfileFields
             Forms\Components\Checkbox::make('is_large_breed')
                 ->label('Large breed')
                 ->helperText('Select if the animal is over 35kg. Auto-ticked from the entered weight (35kg+); you can still adjust it.'),
+            // Programme flags — PET-level, independent of each other and of any report
+            // toggle. Shown on every pet form so staff can set them wherever a pet is
+            // created or edited.
+            Forms\Components\Toggle::make('biome_balance')
+                ->label('Biome Balance programme')
+                ->helperText('Marks this pet as a Biome Balance package customer.'),
+            Forms\Components\Toggle::make('is_subscriber')
+                ->label('Subscriber (on a plan)')
+                ->helperText('Marks this pet as on a subscription plan.'),
         ];
     }
 
