@@ -139,6 +139,62 @@ class ReportGeneration
     }
 
     /**
+     * The AI-written text fields that must never be SAVED BLANK (create) nor
+     * overwrite previously good content with a blank (regenerate): the interpretation
+     * text plus the two diet boxes. The deterministic score_* columns are excluded on
+     * purpose (always present). bone_broth_flavour is handled alongside the diet call
+     * (it defaults to a non-empty value, so it is guarded by whether diet produced text).
+     *
+     * @return array<int,string>
+     */
+    public static function clinicalAiTextFields(): array
+    {
+        return array_merge(ReportQualityValidator::TEXT_FIELDS, ['ai_diet_include', 'ai_diet_avoid']);
+    }
+
+    /**
+     * Strip any clinical AI text field whose value is blank, so a failed/empty field
+     * is left UNWRITTEN (keeping the column's existing value or default) rather than
+     * saved blank. When the diet call produced no text at all, bone_broth_flavour
+     * (which defaults to a non-empty 'either') is dropped too, so a diet failure can't
+     * clobber a good flavour. score_* and every other key pass through untouched.
+     *
+     * @param  array<string,mixed>  $fields
+     * @return array<string,mixed>
+     */
+    public static function withoutBlankClinicalFields(array $fields): array
+    {
+        foreach (self::clinicalAiTextFields() as $key) {
+            if (trim((string) ($fields[$key] ?? '')) === '') {
+                unset($fields[$key]);
+            }
+        }
+
+        // Both diet boxes stripped ⇒ the diet call produced nothing; don't let its
+        // default bone_broth_flavour overwrite a previously chosen flavour.
+        if (! array_key_exists('ai_diet_include', $fields) && ! array_key_exists('ai_diet_avoid', $fields)) {
+            unset($fields['bone_broth_flavour']);
+        }
+
+        return $fields;
+    }
+
+    /** Whether a retest summary payload has at least one non-empty part. */
+    public static function retestSummaryHasContent(?array $summary): bool
+    {
+        if (! is_array($summary)) {
+            return false;
+        }
+        foreach ($summary as $value) {
+            if (trim((string) $value) !== '') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Flatten a top_taxa list to just its display names — the allowed-taxa
      * whitelist for the unknown-taxon guardrail. Tolerates absent/old data
      * (returns []) so pre-Stage-1 reports behave exactly as before.
@@ -830,7 +886,11 @@ class ReportGeneration
                 'insight_taxa' => $deterministic['insight_taxa'] ?? [],
             ], $selection, $genError, ['path' => 'generate_from_test', 'test_id' => $test->getKey()]);
 
-            $report = Report::create(array_merge($interp, [
+            // Never persist a blank clinical field: if an AI call failed/returned empty,
+            // that column is left unwritten (DB default) rather than saved blank. The
+            // needs_review flag still fires via the verdict, so a degraded generation is
+            // caught in review instead of publishing silent blanks.
+            $report = Report::create(array_merge(self::withoutBlankClinicalFields($interp), [
                 'client_id' => $test->client_id ?? $pet?->client_id,
                 'pet_id' => $test->pet_id,
                 'test_id' => $test->id,
@@ -882,7 +942,7 @@ class ReportGeneration
      *
      * @return array{ok:bool, needs_review:bool, reason:?string}
      */
-    public static function regenerateReport(Report $report): array
+    public static function regenerateReport(Report $report, bool $force = false): array
     {
         $test = $report->test;
         if (! $test) {
@@ -913,6 +973,15 @@ class ReportGeneration
         $report->update([
             'pet_snapshot' => Report::buildPetSnapshot($pet, $asOf),
         ] + self::retestFreezePayload($report));
+
+        // ai_locked: a finalised report's AI text is never overwritten by a regenerate
+        // unless an admin explicitly forces it. The deterministic refresh above (pet
+        // snapshot + retest comparison) has already applied; we stop before the paid AI
+        // step and leave all AI text fields exactly as issued. Bulk also skips locked
+        // reports up front; this is the defence-in-depth guard.
+        if ((bool) $report->ai_locked && ! $force) {
+            return ['ok' => false, 'needs_review' => (bool) $report->needs_review, 'reason' => 'locked'];
+        }
 
         $deterministic = [
             'species_richness' => $test->species_richness,
@@ -969,12 +1038,22 @@ class ReportGeneration
             self::reviewFlagsFromVerdict($verdict),
         );
 
-        $report->update(array_merge($interp, [
-            'needs_review' => $needsReview,
-            'review_flags' => $flags,
-            // null for a non-retest; the grounded summary (or empty strings) otherwise.
-            'retest_summary' => $retestSummary,
-        ]));
+        // Per-field blank guard: write only the clinical AI fields that came back with
+        // content, so an ISOLATED failure (e.g. diet or retest summary fails while the
+        // interpretations succeed) can never overwrite a previously good field with a
+        // blank. score_* and the review flags always apply (deterministic).
+        $update = self::withoutBlankClinicalFields($interp);
+        $update['needs_review'] = $needsReview;
+        $update['review_flags'] = $flags;
+
+        // Retest summary: overwrite only when the fresh summary actually has content;
+        // a failed/empty summary leaves the existing one untouched. Non-retest never
+        // touches the column.
+        if ($report->isRetest() && self::retestSummaryHasContent($retestSummary)) {
+            $update['retest_summary'] = $retestSummary;
+        }
+
+        $report->update($update);
 
         return ['ok' => true, 'needs_review' => $needsReview, 'reason' => null];
     }

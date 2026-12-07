@@ -54,6 +54,9 @@ class EditReport extends EditRecord
                         'needs_review' => false,
                         'reviewed_at' => now(),
                         'reviewed_by' => auth()->id(),
+                        // Finalised: lock the AI text so a later regenerate can't silently
+                        // overwrite reviewed clinical content (force-override required).
+                        'ai_locked' => true,
                     ]);
                     $this->fillForm();
                     Notification::make()->title('Marked as reviewed')->success()->send();
@@ -67,7 +70,9 @@ class EditReport extends EditRecord
                 ->modalDescription('This will make the report publicly accessible. Continue?')
                 ->visible(fn () => $this->record->status === 'draft')
                 ->action(function () {
-                    $this->record->update(['status' => 'published']);
+                    // Publishing finalises the report: lock the AI text (force-override
+                    // required to regenerate it afterwards).
+                    $this->record->update(['status' => 'published', 'ai_locked' => true]);
                     $this->fillForm();
 
                     $url = route('report.show', $this->record->public_token);

@@ -283,14 +283,18 @@ class DietGuidanceGenerationTest extends TestCase
         $this->assertNotContains('unknown_taxon', $codes);
     }
 
-    public function test_generation_with_no_key_persists_empty_and_does_not_break(): void
+    public function test_generation_with_no_key_leaves_diet_unwritten_and_does_not_break(): void
     {
         [$test] = $this->seedTest();   // no fake bound, no key → empty AI
 
         $report = ReportGeneration::createReportFromTest($test->fresh())->fresh();
 
-        $this->assertSame('', $report->ai_diet_include);
-        $this->assertSame('', $report->ai_diet_avoid);
+        // Phase 1 no-blank guard: a failed/empty diet call is left UNWRITTEN rather than
+        // saved blank, so no fabricated or blank clinical content is persisted — and
+        // creation still succeeds.
+        $this->assertNotNull($report);
+        $this->assertTrue(blank($report->ai_diet_include));
+        $this->assertTrue(blank($report->ai_diet_avoid));
     }
 
     // ── Render: web + PDF show the copy when present, empty box when absent ──

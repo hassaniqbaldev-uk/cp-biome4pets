@@ -37,7 +37,7 @@ return [
 
     'openai' => [
         'api_key' => env('OPENAI_API_KEY'),
-        'model' => env('OPENAI_MODEL', 'gpt-4o'),
+        'model' => env('OPENAI_MODEL', 'gpt-4o-2024-11-20'),
     ],
 
 ];

@@ -89,6 +89,13 @@ PROMPT;
     public const MODELS = ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'gpt-4'];
 
     /**
+     * Phase 1 determinism: one shared seed sent on every generation call so the
+     * same inputs reproduce the same output (paired with temperature 0 / top_p 1).
+     * A fixed integer — the value itself is arbitrary, only its stability matters.
+     */
+    public const AI_SEED = 42;
+
+    /**
      * The model BOTH generation calls use — the SINGLE source of truth.
      *
      * Returns Setting::OPENAI_MODEL when it is a non-empty, sane model id (a
@@ -104,8 +111,11 @@ PROMPT;
      */
     public static function resolveModel(): string
     {
-        $default = (string) config('services.openai.model', 'gpt-4o');
-        $default = $default !== '' ? $default : 'gpt-4o';
+        // Phase 1: pin the fallback to a DATED snapshot, not the floating "gpt-4o"
+        // alias, so OpenAI-side model updates can't silently change our output. The
+        // Setting::OPENAI_MODEL override is unchanged (below).
+        $default = (string) config('services.openai.model', 'gpt-4o-2024-11-20');
+        $default = $default !== '' ? $default : 'gpt-4o-2024-11-20';
 
         $configured = Setting::get(Setting::OPENAI_MODEL);
         if (! is_string($configured)) {
@@ -242,7 +252,10 @@ PROMPT;
                 ['role' => 'system', 'content' => 'You are a helpful veterinary microbiome specialist.'],
                 ['role' => 'user', 'content' => $prompt],
             ],
-            'temperature' => 0.7,
+            // Phase 1 determinism: temperature 0 + top_p 1 + fixed seed.
+            'temperature' => 0,
+            'top_p' => 1,
+            'seed' => self::AI_SEED,
         ]);
 
         $context = stream_context_create([
@@ -611,8 +624,10 @@ PROMPT;
         $model = self::resolveModel();
 
         // Temperature is unchanged: its own dedicated setting, default 0.4.
-        $temperature = Setting::get(Setting::PLAN_GENERATION_TEMPERATURE);
-        $temperature = is_numeric($temperature) ? (float) $temperature : 0.4;
+        // Phase 1 determinism: temperature is forced to 0 for reproducibility. The
+        // PLAN_GENERATION_TEMPERATURE setting is intentionally no longer read here
+        // (see the determinism note in the audit). Left as a const for now.
+        $temperature = 0;
 
         // System prompt: editable override if present, else the §1 default.
         $system = Setting::get(Setting::PLAN_GENERATION_SYSTEM_PROMPT);
@@ -632,7 +647,10 @@ PROMPT;
                 ['role' => 'system', 'content' => $system],
                 ['role' => 'user', 'content' => $userMessage],
             ],
+            // Phase 1 determinism: temperature 0 + top_p 1 + fixed seed.
             'temperature' => $temperature,
+            'top_p' => 1,
+            'seed' => self::AI_SEED,
         ]);
 
         try {
@@ -819,8 +837,8 @@ PROMPT;
 
         // Same single-source model as the other calls (guarded → gpt-4o default).
         $model = self::resolveModel();
-        // Reasonable creativity for descriptive food copy; kept simple (no Setting).
-        $temperature = 0.5;
+        // Phase 1 determinism: temperature forced to 0 (was 0.5) for reproducibility.
+        $temperature = 0;
 
         $userMessage = $this->buildDietGuidancePrompt($phylumTotals, $diversityScore, $petContext, $deterministic);
 
@@ -830,7 +848,10 @@ PROMPT;
                 ['role' => 'system', 'content' => self::DIET_GUIDANCE_SYSTEM_PROMPT],
                 ['role' => 'user', 'content' => $userMessage],
             ],
+            // Phase 1 determinism: temperature 0 + top_p 1 + fixed seed.
             'temperature' => $temperature,
+            'top_p' => 1,
+            'seed' => self::AI_SEED,
         ]);
 
         try {
@@ -1265,7 +1286,8 @@ PROMPT;
         }
 
         $model = self::resolveModel();
-        $temperature = 0.5;
+        // Phase 1 determinism: temperature forced to 0 (was 0.5) for reproducibility.
+        $temperature = 0;
 
         $userMessage = $this->buildRetestSummaryPrompt(RetestSummaryFacts::build($report));
 
@@ -1275,7 +1297,10 @@ PROMPT;
                 ['role' => 'system', 'content' => self::RETEST_SUMMARY_SYSTEM_PROMPT],
                 ['role' => 'user', 'content' => $userMessage],
             ],
+            // Phase 1 determinism: temperature 0 + top_p 1 + fixed seed.
             'temperature' => $temperature,
+            'top_p' => 1,
+            'seed' => self::AI_SEED,
         ]);
 
         try {

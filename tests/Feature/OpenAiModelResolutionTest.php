@@ -77,12 +77,26 @@ class OpenAiModelResolutionTest extends TestCase
         $this->assertStringNotContainsString('Setting::get(Setting::PLAN_GENERATION_MODEL)', $src);
     }
 
-    public function test_temperatures_are_unchanged(): void
+    public function test_generation_calls_are_deterministic(): void
     {
-        // Behaviour lock: interpretation temperature stays 0.7, plan default stays 0.4.
+        // Behaviour lock (Phase 1): every generation call pins temperature 0, top_p 1 and
+        // a fixed seed for reproducibility. The old creative temperatures (0.7 / 0.5 / 0.4)
+        // are gone.
         $src = file_get_contents(app_path('Services/OpenAiService.php'));
-        $this->assertStringContainsString("'temperature' => 0.7", $src);
-        $this->assertStringContainsString('is_numeric($temperature) ? (float) $temperature : 0.4', $src);
+        $this->assertStringNotContainsString("'temperature' => 0.7", $src);
+        $this->assertStringContainsString("'temperature' => 0,", $src);
+        $this->assertStringContainsString("'seed' => self::AI_SEED", $src);
+        $this->assertStringContainsString("'top_p' => 1", $src);
+        // The per-call temperature locals are forced to 0 (diet/retest) and the plan
+        // setting fallback (0.4) is no longer read.
+        $this->assertStringNotContainsString('is_numeric($temperature) ? (float) $temperature : 0.4', $src);
+    }
+
+    public function test_model_fallback_is_a_pinned_dated_snapshot(): void
+    {
+        // The floating "gpt-4o" alias must not be the fallback; a dated snapshot is.
+        $src = file_get_contents(app_path('Services/OpenAiService.php'));
+        $this->assertStringContainsString('gpt-4o-2024-11-20', $src);
     }
 
     public function test_model_options_include_whitelist_and_a_stored_custom_value(): void

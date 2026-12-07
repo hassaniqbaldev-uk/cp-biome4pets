@@ -100,6 +100,9 @@ class Report extends Model
         'upgrade_requested_at',
         'upgrade_actioned_at',
         'upgrade_target_plan_id',
+        // Phase 1 finalise flag: when true, a regenerate won't overwrite AI text
+        // (unless explicitly forced). Set when a report is reviewed/published.
+        'ai_locked',
     ];
 
     protected $casts = [
@@ -136,6 +139,7 @@ class Report extends Model
         'recommendation_reason' => 'array',
         'upgrade_requested_at' => 'datetime',
         'upgrade_actioned_at' => 'datetime',
+        'ai_locked' => 'boolean',
     ];
 
     /**

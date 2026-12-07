@@ -96,9 +96,11 @@ class ReportFromTestTest extends TestCase
         $this->assertSame(['Bacteroidetes' => 5, 'Firmicutes' => 10], $report->phylum_data);
         $this->assertSame(3.0, (float) $report->diversity_score);
 
-        // Plan recommended from the test's raw data; AI columns were written.
+        // Plan recommended from the test's raw data. With no API key the AI text is
+        // left UNWRITTEN rather than saved blank (Phase 1 no-blank guard); the
+        // deterministic score_* columns are still present.
         $this->assertSame($plan->id, $report->plan_id);
-        $this->assertIsString($report->ai_summary);
+        $this->assertTrue(blank($report->ai_summary));
         $this->assertArrayHasKey('score_gut_wall', $report->getAttributes());
 
         // Snapshot frozen, slug built, report_date present (Klaviyo reads it).

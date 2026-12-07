@@ -6,6 +6,7 @@ use App\Models\BulkOperationRun;
 use App\Models\Report;
 use App\Support\ReportGeneration;
 use App\Support\ReportSender;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -100,6 +101,10 @@ class BulkOperations extends Page implements HasForms, HasTable
 
     /** Send channel for send/resend runs (klaviyo | app); null for regenerate. */
     public ?string $channel = null;
+
+    /** Regenerate only: when true, include ai_locked (finalised) reports and overwrite
+     *  their AI text; when false (default) locked reports are skipped. */
+    public bool $forceLocked = false;
 
     /** Remaining report ids still to process this run (FIFO; chunk takes the head). */
     public array $pendingIds = [];
@@ -228,10 +233,21 @@ class BulkOperations extends Page implements HasForms, HasTable
                     ->modalHeading('Regenerate the selected reports?')
                     ->modalDescription(fn (Collection $records): HtmlString => new HtmlString($this->confirmationMessage($records->count())))
                     ->modalSubmitActionLabel(fn (Collection $records): string => 'Yes, regenerate '.$records->count().' report(s)')
+                    ->form([
+                        // Finalised (reviewed/published) reports are skipped by default so a
+                        // regenerate can't silently rewrite their clinical text. Tick this to
+                        // consciously overwrite them.
+                        Checkbox::make('force_locked')
+                            ->label('Also regenerate finalised (locked) reports')
+                            ->helperText('Off by default. Leave unticked to skip reviewed/published reports and protect their issued AI text.')
+                            ->default(false),
+                    ])
                     ->deselectRecordsAfterCompletion()
-                    ->action(fn (Collection $records) => $this->startRun(
+                    ->action(fn (Collection $records, array $data) => $this->startRun(
                         $records->pluck('id')->map(fn ($id): int => (int) $id)->all(),
                         BulkOperationRun::OPERATION_REGENERATE,
+                        null,
+                        (bool) ($data['force_locked'] ?? false),
                     )),
 
                 // SEND (unsent): the first operation that emails real customers. A
@@ -396,6 +412,7 @@ class BulkOperations extends Page implements HasForms, HasTable
         $this->runId = $run->id;
         $this->operation = $run->operation;
         $this->channel = $run->channel;
+        $this->forceLocked = (bool) $run->force_locked;
         $this->pendingIds = array_values($run->remaining_ids);
         $this->total = $run->total;
         $this->succeeded = $run->regenerated_count;
@@ -421,7 +438,7 @@ class BulkOperations extends Page implements HasForms, HasTable
      *
      * @param  array<int,int>  $ids
      */
-    public function startRun(array $ids, string $operation = BulkOperationRun::OPERATION_REGENERATE, ?string $channel = null): void
+    public function startRun(array $ids, string $operation = BulkOperationRun::OPERATION_REGENERATE, ?string $channel = null, bool $forceLocked = false): void
     {
         $ids = array_values(array_unique($ids));
 
@@ -433,6 +450,7 @@ class BulkOperations extends Page implements HasForms, HasTable
 
         $this->operation = $operation;
         $this->channel = $channel;
+        $this->forceLocked = $forceLocked;
         $this->pendingIds = $ids;
         $this->total = count($ids);
         $this->succeeded = 0;
@@ -448,6 +466,7 @@ class BulkOperations extends Page implements HasForms, HasTable
             'started_by' => auth()->id(),
             'operation' => $operation,
             'channel' => $channel,
+            'force_locked' => $forceLocked,
             'total' => $this->total,
             'batch_ids' => $ids,
             'remaining_ids' => $ids,
@@ -610,14 +629,23 @@ class BulkOperations extends Page implements HasForms, HasTable
         };
     }
 
-    /** Regenerate one report — byte-identical to the original processor logic. */
+    /** Regenerate one report. Finalised (ai_locked) reports are SKIPPED unless the run
+     *  was started with force-override; otherwise behaves as before. */
     protected function regenerateOne(Report $report): array
     {
-        $result = ReportGeneration::regenerateReport($report);
+        // Authoritative current state, not the stale selection snapshot.
+        $report->refresh();
+
+        if ($report->ai_locked && ! $this->forceLocked) {
+            return ['ok' => false, 'skipped' => true, 'needs_review' => false, 'reason' => 'locked', 'retryable' => false];
+        }
+
+        $result = ReportGeneration::regenerateReport($report, $this->forceLocked);
 
         return [
             'ok' => (bool) $result['ok'],
-            'skipped' => false,
+            // A lock that slips through (e.g. flipped mid-run) is reported as a skip.
+            'skipped' => ($result['reason'] ?? null) === 'locked',
             // A soft failure (AI error / no lab data) keeps existing content.
             'needs_review' => $result['ok'] && $result['needs_review'],
             'reason' => $result['reason'],
@@ -662,9 +690,12 @@ class BulkOperations extends Page implements HasForms, HasTable
     protected function sendCompletionNotification(): void
     {
         if ($this->operation === BulkOperationRun::OPERATION_REGENERATE) {
+            $lockedNote = $this->skipped > 0
+                ? " Skipped {$this->skipped} finalised (locked) report(s) — tick \"Also regenerate finalised reports\" to include them."
+                : '';
             Notification::make()
                 ->title('Regeneration complete')
-                ->body("Regenerated {$this->succeeded}, failed {$this->failed}, flagged needs-review {$this->needsReviewCount}. Use the Reports → Needs review filter to check the flagged ones.")
+                ->body("Regenerated {$this->succeeded}, failed {$this->failed}, flagged needs-review {$this->needsReviewCount}.{$lockedNote} Use the Reports → Needs review filter to check the flagged ones.")
                 ->success()
                 ->persistent()
                 ->send();

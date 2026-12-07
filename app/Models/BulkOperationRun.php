@@ -44,7 +44,7 @@ class BulkOperationRun extends Model
     public const STALE_AFTER_MINUTES = 2;
 
     protected $fillable = [
-        'started_by', 'operation', 'channel', 'total', 'batch_ids', 'remaining_ids',
+        'started_by', 'operation', 'channel', 'force_locked', 'total', 'batch_ids', 'remaining_ids',
         'regenerated_count', 'failed_count', 'skipped_count', 'needs_review_count',
         'status', 'last_progress_at', 'started_at', 'finished_at', 'acknowledged_at',
     ];
@@ -52,6 +52,7 @@ class BulkOperationRun extends Model
     protected $casts = [
         'batch_ids' => 'array',
         'remaining_ids' => 'array',
+        'force_locked' => 'boolean',
         'total' => 'integer',
         'regenerated_count' => 'integer',
         'failed_count' => 'integer',

@@ -644,7 +644,21 @@ class ReportResource extends Resource
                                     // The explicit, paid step — only enabled once the CSV
                                     // has been parsed (metrics present).
                                     ->disabled(fn (Forms\Get $get): bool => blank($get('phylum_data')))
-                                    ->action(function (Forms\Get $get, Forms\Set $set) {
+                                    ->action(function (Forms\Get $get, Forms\Set $set, ?Report $record) {
+                                        // Finalised reports are locked: don't let Generate AI
+                                        // silently overwrite reviewed/published clinical text.
+                                        // Rebuilds go through bulk Regenerate with the explicit
+                                        // force-override. (New reports have no record → never locked.)
+                                        if ($record && $record->ai_locked) {
+                                            Notification::make()
+                                                ->title('This report is finalised')
+                                                ->body('Its AI text is locked. To rebuild it, use bulk Regenerate with "Also regenerate finalised reports" ticked.')
+                                                ->warning()
+                                                ->send();
+
+                                            return;
+                                        }
+
                                         // L2: paid OpenAI call — cap per admin.
                                         if (PaidActionLimiter::exceeded('generate-ai', 10)) {
                                             return;
