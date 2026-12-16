@@ -89,6 +89,14 @@ PROMPT;
     public const MODELS = ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'gpt-4'];
 
     /**
+     * The dated snapshot the code pins to as its fallback (see resolveModel()).
+     * Offered as an explicit, selectable dropdown option so an admin can lock to
+     * it deliberately — it is intentionally NOT in MODELS, which lists the
+     * floating aliases.
+     */
+    public const PINNED_MODEL = 'gpt-4o-2024-11-20';
+
+    /**
      * Phase 1 determinism: one shared seed sent on every generation call so the
      * same inputs reproduce the same output (paired with temperature 0 / top_p 1).
      * A fixed integer — the value itself is arbitrary, only its stability matters.
@@ -151,6 +159,11 @@ PROMPT;
     public static function modelOptions(): array
     {
         $options = array_combine(self::MODELS, self::MODELS);
+
+        // Phase 1: expose the pinned dated snapshot as a clearly-labelled option so
+        // the model the code falls back to can also be selected explicitly. Added
+        // alongside the floating aliases, not in place of them.
+        $options[self::PINNED_MODEL] = self::PINNED_MODEL.' (pinned snapshot)';
 
         $current = self::resolveModel();
         if (! isset($options[$current])) {

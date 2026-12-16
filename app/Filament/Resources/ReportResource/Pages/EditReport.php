@@ -116,6 +116,51 @@ class EditReport extends EditRecord
                 ->url(fn () => route('report.show', $this->record->public_token))
                 ->openUrlInNewTab()
                 ->visible(fn () => $this->record->status === 'published'),
+            // Phase 1 follow-up: the rare, deliberate single-report path to redo a
+            // FINALISED report's AI. Once a report is reviewed/published it is
+            // ai_locked and a normal regenerate won't touch its clinical text; the
+            // only override otherwise is the bulk force screen. This button force-
+            // regenerates THIS report and then clears the lock so it's open for a
+            // fresh review (re-publishing / marking reviewed re-locks it via the
+            // existing wiring). Shown only while the report is actually locked.
+            Actions\Action::make('unlock_and_regenerate_ai')
+                ->label('Unlock & Regenerate AI')
+                ->icon('heroicon-o-lock-open')
+                ->color('danger')
+                ->visible(fn (): bool => (bool) $this->record->ai_locked)
+                ->requiresConfirmation()
+                ->modalHeading('Unlock & regenerate this report\'s AI')
+                ->modalDescription('This rebuilds the AI clinical interpretations and diet for THIS report from a fresh AI call, overwriting the finalised text, and then unlocks it for re-review. Only do this when you deliberately want to redo the AI.')
+                ->modalSubmitActionLabel('Regenerate & unlock')
+                ->action(function (): void {
+                    // Reuse the single regenerate code path with the force override so
+                    // it ignores the lock (no duplicated generation logic here).
+                    $result = \App\Support\ReportGeneration::regenerateReport($this->record, force: true);
+
+                    if (! ($result['ok'] ?? false)) {
+                        // AI error / no linked test / no lab data: the stored clinical
+                        // text is left unchanged, so we KEEP the lock rather than leave
+                        // a finalised report open but un-regenerated.
+                        Notification::make()
+                            ->title('Regenerate did not run')
+                            ->body('The AI was not rebuilt ('.($result['reason'] ?? 'unknown').'), so the report stays finalised and locked.')
+                            ->danger()
+                            ->send();
+
+                        return;
+                    }
+
+                    // Succeeded: clear the finalise lock so staff can re-review. The
+                    // next mark-reviewed / publish re-locks it.
+                    $this->record->update(['ai_locked' => false]);
+                    $this->fillForm();
+
+                    Notification::make()
+                        ->title('AI regenerated and report unlocked')
+                        ->body('The clinical interpretations and diet were rebuilt. Review the report, then mark it reviewed or publish to finalise it again.')
+                        ->success()
+                        ->send();
+                }),
             // Two send channels behind one "Send Report ▾" chooser (a dropdown
             // keeps the header tidy and lets each channel keep its own gating /
             // confirmation). Staff pick the channel each time.
